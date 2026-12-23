@@ -46,8 +46,11 @@ export function logShellError(error: unknown, info: ErrorInfo): void {
  *
  * Requests to the contract surface carry the session cookie because the app and both surfaces are
  * one origin (doc 20 §5), so no `credentials` is set.
+ *
+ * `extra.assistant`, when given, is the mount's `assistant` option as a unit above the host builds
+ * it (WEB-12: the assistant held to its scope and tool allow-list); without it the host's own.
  */
-export function mountApp(el: HTMLElement, cfg: RuntimeConfig): ChlorofilMount {
+export function mountApp(el: HTMLElement, cfg: RuntimeConfig, extra: { readonly assistant?: MountOptions["assistant"] } = {}): ChlorofilMount {
   useConfig(cfg);
   registerHostTypes();
   const options: MountOptions = {
@@ -59,8 +62,11 @@ export function mountApp(el: HTMLElement, cfg: RuntimeConfig): ChlorofilMount {
     strings: shellStrings(),
     workspaces: cfg.workspaces,
     onError: logShellError,
-    // Absent: the framework asks the contract surface whether it serves the assistant.
-    ...(cfg.assistant === undefined
+    // `extra.assistant` wins; with neither it nor config.json's endpoint, the framework asks the
+    // contract surface whether it serves the assistant.
+    ...(extra.assistant !== undefined
+      ? { assistant: extra.assistant }
+      : cfg.assistant === undefined
       ? {}
       : { assistant: { endpoint: { baseUrl: cfg.assistant.endpoint, workspaceId: DIRECTORY_WORKSPACE_ID } } }),
   };

@@ -4,6 +4,7 @@
 // code change (OQ-31).
 import type { ShellStrings } from "@chlorofil-os/react";
 import { translated } from "./locale";
+import { ASSISTANT_STRINGS } from "./strings-assistant";
 import { CONSOLE_STRINGS } from "./strings-console";
 import { QUOTING_STRINGS } from "./strings-quoting";
 
@@ -614,6 +615,8 @@ export const STRINGS = {
   // The calculator client (WEB-03, WEB-04, WEB-05).
   ...QUOTING_STRINGS,
   ...CONSOLE_STRINGS,
+  // The assistant's rules (WEB-12).
+  ...ASSISTANT_STRINGS,
 } as const satisfies Readonly<Record<ShellKey, string>> & Readonly<Record<string, string>>;
 
 /** A key of the string catalogue. */

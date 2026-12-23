@@ -5,6 +5,7 @@
 import "@chlorofil-os/react/theme.css";
 import "../index.css";
 import { api, configureApiClient, NETWORK_CODE, ProblemError } from "./api-client";
+import { assistantOptions } from "./assistant-ui";
 import { authRouteOf, getMe, signOut, installAuthUi, mountAuthRoute } from "./auth-ui";
 import { addSignOutEntries, ensureCards, loadConfig, mountApp, registerSignOut, t } from "./host";
 import { isQuoteVerifyRoute, mountQuoteVerify } from "./quote-verify";
@@ -89,7 +90,11 @@ async function start(el: HTMLElement): Promise<void> {
     registerOperationTypes();
     registerAccountType();
     addSignOutEntries();
-    const mount = mountApp(el, config);
+    // WEB-12: the assistant held to its scope and tool allow-list; it reaches the registry once booted.
+    let mounted: ReturnType<typeof mountApp> | undefined;
+    const assistant = await assistantOptions(config, () => mounted?.commands);
+    const mount = mountApp(el, config, { assistant });
+    mounted = mount;
     void registerSignOut(mount, signOut);
     void addRoleCards(mount);
   } else {

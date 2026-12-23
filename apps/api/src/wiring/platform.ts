@@ -50,6 +50,7 @@ function sweepRecorder(db: Database): SweepRecorder {
           entityType: "housekeeping",
           entityId: summary.purger,
           metadata: {
+            outcome: summary.outcome,
             purged: summary.purged,
             started_at: summary.startedAt.toISOString(),
             finished_at: summary.finishedAt.toISOString(),

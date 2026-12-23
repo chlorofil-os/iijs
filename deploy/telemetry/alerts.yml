@@ -1,0 +1,200 @@
+# OPS-09 alert rules, profiles M and L (doc 20 §8), in the Prometheus rule format: load them into whatever
+# evaluates rules for the metrics store (Prometheus, or a compatible ruler). Profile S runs s-checks.sh instead.
+#
+# Every alert names its runbook (annotation runbook_url, a path in this repository) and has a severity:
+# page (act now) or ticket (act within the working day). (confirm: the two severities and the routing)
+# Metric names are listed in metrics.tsv; a rule on a "pending" metric has no data until AP-15 exports it.
+# Thresholds the specs give are taken as written; the others are marked (confirm).
+groups:
+  - name: calc-v2-slo
+    rules:
+      # Availability 99.5% (doc 08 §5, NFR-3): more than 0.5% of answers in the 5xx class. (confirm: window)
+      - alert: CalcErrorRateHigh
+        expr: sum(rate(calc_http_requests_total{status_class="5xx"}[10m])) / sum(rate(calc_http_requests_total[10m])) > 0.005
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 0.5% of requests answered with a server error for 10 minutes."
+          runbook_url: deploy/telemetry/runbooks/error-rate.md
+
+      # POST /quotes/calculate p95 < 150 ms (doc 08 §5). (confirm: window)
+      - alert: CalcCalculateLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(calc_calculate_duration_seconds_bucket[10m]))) > 0.15
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "calculate p95 over 150 ms for 10 minutes."
+          runbook_url: deploy/telemetry/runbooks/latency.md
+
+      # List endpoints p95 < 400 ms (doc 08 §5); reads the pending request-latency histogram.
+      - alert: CalcRequestLatencyHigh
+        expr: histogram_quantile(0.95, sum by (route_group, le) (rate(calc_http_request_duration_seconds_bucket[10m]))) > 0.4
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "p95 of route group {{ $labels.route_group }} over 400 ms for 10 minutes."
+          runbook_url: deploy/telemetry/runbooks/latency.md
+
+      # Profile L: SLO burn rate, the fast window of a 30-day 99.5% budget (14.4 times the budget rate over
+      # one hour and five minutes). (confirm: windows and factor)
+      - alert: CalcErrorBudgetBurn
+        expr: >-
+          (sum(rate(calc_http_requests_total{status_class="5xx"}[1h])) / sum(rate(calc_http_requests_total[1h])) > 14.4 * 0.005)
+          and
+          (sum(rate(calc_http_requests_total{status_class="5xx"}[5m])) / sum(rate(calc_http_requests_total[5m])) > 14.4 * 0.005)
+        labels:
+          severity: page
+        annotations:
+          summary: "The 30-day error budget is burning more than 14 times too fast."
+          runbook_url: deploy/telemetry/runbooks/error-rate.md
+
+      # PDF ready < 5 s p95 (doc 08 §5); reads the pending render-time histogram. (confirm: window)
+      - alert: CalcPdfRenderLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(calc_pdf_render_duration_seconds_bucket[10m]))) > 5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "PDF render p95 over 5 seconds for 10 minutes."
+          runbook_url: deploy/telemetry/runbooks/latency.md
+
+  - name: calc-v2-jobs
+    rules:
+      - alert: CalcQueueAgeDefault
+        expr: max(calc_queue_oldest_job_age_seconds{queue_group="default"}) > 300
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The oldest job of queue group default has waited over 5 minutes."
+          runbook_url: deploy/telemetry/runbooks/queue-age.md
+
+      - alert: CalcQueueAgeRender
+        expr: max(calc_queue_oldest_job_age_seconds{queue_group="render"}) > 900
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The oldest job of queue group render has waited over 15 minutes."
+          runbook_url: deploy/telemetry/runbooks/queue-age.md
+
+      # Dead letters above zero: a dead-letter queue holds a job (AP-08 reports the depth of every
+      # <queue>.dead queue, so this stays firing until the job is redriven or deleted), or a job moved to one
+      # since the last depth report.
+      - alert: CalcDeadLetters
+        expr: max by (queue) (calc_queue_depth{queue=~".+\\.dead"}) > 0 or sum by (queue) (increase(calc_jobs_dead_lettered_total[15m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Queue {{ $labels.queue }} has dead-lettered jobs."
+          runbook_url: deploy/telemetry/runbooks/dead-letters.md
+
+  - name: calc-v2-database
+    rules:
+      - alert: CalcReplicationLag
+        expr: max(calc_pg_replication_lag_seconds) > 60
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "A standby or the read replica is more than 60 seconds behind the primary."
+          runbook_url: deploy/telemetry/runbooks/replication-lag.md
+
+      # A standby or read replica stopped streaming: it has no row in pg_stat_replication, so its lag is not
+      # in calc_pg_replication_lag_seconds at all. Also fires when the replication query reports nothing.
+      - alert: CalcStandbyMissing
+        expr: max(calc_pg_standbys_streaming) < max(calc_pg_standbys_expected) or absent(calc_pg_standbys_streaming)
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "Fewer standbys are streaming from the primary than the profile has, or replication is not read."
+          runbook_url: deploy/telemetry/runbooks/replication-lag.md
+
+      # Pool exhaustion: requests wait for a connection. (confirm: 5 minutes)
+      - alert: CalcDbPoolExhausted
+        expr: max(calc_db_pool_waiting) > 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Requests have waited for a database connection for 5 minutes."
+          runbook_url: deploy/telemetry/runbooks/pool-exhaustion.md
+
+  - name: calc-v2-host
+    rules:
+      # The check runs in the collector of the app hosts: when the host or the collector is gone the series is
+      # gone too, so no data is down as well.
+      - alert: CalcDown
+        expr: max(httpcheck_status{http_status_class="2xx"}) < 1 or absent(httpcheck_status{http_status_class="2xx"})
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "/readyz through the edge has not answered 2xx (or was not checked) for 2 minutes."
+          runbook_url: deploy/telemetry/runbooks/uptime.md
+
+      - alert: CalcDiskUsageHigh
+        expr: max by (host_name, mountpoint) (system_filesystem_utilization_ratio) > 0.8
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Filesystem {{ $labels.mountpoint }} on {{ $labels.host_name }} is over 80% full."
+          runbook_url: deploy/telemetry/runbooks/disk-usage.md
+
+      - alert: CalcCertificateExpiring
+        expr: min(httpcheck_tls_cert_remaining_seconds) < 14 * 86400
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The edge certificate expires in under 14 days."
+          runbook_url: deploy/telemetry/runbooks/certificate-expiry.md
+
+      - alert: CalcBackupStale
+        expr: time() - max(file_mtime_seconds{file_name="last-success"}) > 26 * 3600
+        labels:
+          severity: page
+        annotations:
+          summary: "The last successful backup is older than 26 hours."
+          runbook_url: deploy/telemetry/runbooks/backup-age.md
+
+      # No marker at all is as bad as an old one.
+      - alert: CalcBackupMarkerMissing
+        expr: absent(file_mtime_seconds{file_name="last-success"})
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: "No backup success marker is visible to the collector."
+          runbook_url: deploy/telemetry/runbooks/backup-age.md
+
+  - name: calc-v2-security
+    rules:
+      # A spike: thresholds per event over 15 minutes. (confirm: every threshold)
+      - alert: CalcLoginFailureSpike
+        expr: sum(increase(calc_security_events_total{event="login_failure"}[15m])) > 50
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 50 failed sign-ins in 15 minutes."
+          runbook_url: deploy/telemetry/runbooks/security-events.md
+
+      - alert: CalcRefreshReuseSpike
+        expr: sum(increase(calc_security_events_total{event="refresh_reuse_detected"}[15m])) > 5
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 5 refresh-token reuses in 15 minutes."
+          runbook_url: deploy/telemetry/runbooks/security-events.md
+
+      - alert: CalcPasskeyCloneSuspected
+        expr: sum(increase(calc_security_events_total{event="passkey_clone_suspected"}[15m])) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "A passkey signature counter went backwards (possible cloned authenticator)."
+          runbook_url: deploy/telemetry/runbooks/security-events.md

@@ -51,3 +51,7 @@ To recover for real on a new host: copy `/etc/calc-v2` and the backup folder the
 ## Profiles S, M and L
 
 `deploy/profiles/{s,m,l}.env.example` hold the driver choices and sizes of the three profiles of doc 20 §2; this host is profile S. A key with a value is the profile's choice; an empty key is a value or secret of the installation. In production the server refuses to start without `CLAMD_ADDRESS`, and with `KEY_DRIVER=file` when others can read the key file (doc 20 §4).
+
+## Monitoring
+
+Run `deploy/telemetry/s-checks.sh /etc/calc-v2` every 5 minutes: uptime through the edge, backup age and disk use, sent to the channel in `ALERT_WEBHOOK_URL` of `stack.env` or as a non-zero exit. Larger installations use the collector, alert rules and dashboard of `deploy/telemetry/` (its README); every alert names its runbook in `deploy/telemetry/runbooks/`.

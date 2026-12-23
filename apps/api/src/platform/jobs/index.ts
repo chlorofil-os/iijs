@@ -141,7 +141,11 @@ export function createJobs(config: Config, db: Database, role: ProcessRole, log:
 
   async function reportDepth(): Promise<void> {
     try {
-      const results = await boss.getQueues([...queues.keys()]);
+      // The dead-letter queues too: the OPS-09 alert on dead letters above zero reads their depth, so it
+      // stays firing until the job is redriven or deleted.
+      const names = new Set<string>();
+      for (const def of queues.values()) names.add(def.name).add(def.deadLetter);
+      const results = await boss.getQueues([...names]);
       for (const queue of results) metrics.setQueueDepth(queue.name, queue.queuedCount);
     } catch (error) {
       jobsLog.warn("queue depth not read", { error });

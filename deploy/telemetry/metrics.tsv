@@ -1,0 +1,32 @@
+# OPS-09 metric catalogue: every metric an alert rule or a dashboard of deploy/telemetry reads (doc 20 §8).
+# Columns (tab separated): name as the metrics store sees it, Prometheus type, source, origin, what it measures.
+# source: ap-15     rendered by apps/api/src/platform/observability/metrics.ts (origin: -)
+#         collector made by collector.yaml (origin: receiver:OpenTelemetry metric name)
+#         pending   named by doc 20 §8 but not exported yet (origin: the unit asked to export it); the rules
+#                   and panels that read it show no data until then. Names of pending metrics are (confirm).
+# Names after the OTLP to Prometheus translation of the collector are (confirm in staging).
+name	type	source	origin	measures
+calc_http_requests_total	counter	ap-15	-	answered requests by route_group and status_class
+calc_calculate_duration_seconds	histogram	ap-15	-	duration of one premium calculation
+calc_otp_total	counter	ap-15	-	OTP sends by outcome (sent, failed, throttled)
+calc_payout_batches	gauge	ap-15	-	payout batches in each state
+calc_queue_depth	gauge	ap-15	-	jobs waiting in each queue, the dead-letter queues (ending in .dead) included
+calc_jobs_dead_lettered_total	counter	ap-15	-	jobs moved to a dead-letter queue, by source queue
+calc_http_request_duration_seconds	histogram	pending	AP-15	request latency per route_group
+calc_queue_oldest_job_age_seconds	gauge	pending	AP-15	age of the oldest waiting job per queue_group
+calc_jobs_failed_total	counter	pending	AP-15	failed job runs (before retry) per queue
+calc_security_events_total	counter	pending	AP-15	audit events login_failure, refresh_reuse_detected, passkey_clone_suspected by event
+calc_sse_streams_open	gauge	pending	AP-15	open SSE streams of one web process
+calc_db_pool_in_use	gauge	pending	AP-15	database pool connections in use
+calc_db_pool_waiting	gauge	pending	AP-15	requests waiting for a database pool connection
+calc_db_pool_wait_seconds	histogram	pending	AP-15	time a request waited for a database pool connection
+calc_pdf_render_duration_seconds	histogram	pending	AP-15	PDF render time
+calc_provider_request_duration_seconds	histogram	pending	AP-15	provider latency by provider
+calc_provider_requests_total	counter	pending	AP-15	provider calls by provider and outcome
+calc_pg_replication_lag_seconds	gauge	collector	sqlquery/postgres:calc_pg_replication_lag_seconds	largest replay lag of any connected standby or replica, read on the primary
+calc_pg_standbys_streaming	gauge	collector	sqlquery/postgres:calc_pg_standbys_streaming	standbys and read replicas streaming from the primary
+calc_pg_standbys_expected	gauge	collector	sqlquery/postgres:calc_pg_standbys_expected	standbys and read replicas the profile has (TELEMETRY_PG_STANDBYS)
+system_filesystem_utilization_ratio	gauge	collector	hostmetrics:system.filesystem.utilization	share of each filesystem in use
+httpcheck_status	gauge	collector	httpcheck/edge:httpcheck.status	1 for the status class /readyz answered through the edge
+httpcheck_tls_cert_remaining_seconds	gauge	collector	httpcheck/edge:httpcheck.tls.cert_remaining	time until the edge certificate expires
+file_mtime_seconds	gauge	collector	filestats/backup:file.mtime	modification time of last-success (backup.sh) and last-drill (restore drill)

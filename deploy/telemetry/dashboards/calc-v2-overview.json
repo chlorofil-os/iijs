@@ -1,0 +1,95 @@
+{
+  "__comment": "OPS-09 overview dashboard (doc 20 §8), Grafana JSON model. Every metric of doc 20 §8; names and sources in ../metrics.tsv. A panel on a pending metric has no data until AP-15 exports it.",
+  "uid": "calc-v2-overview",
+  "title": "calc-v2 overview",
+  "tags": ["calc-v2"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      { "name": "datasource", "label": "Metrics", "type": "datasource", "query": "prometheus" }
+    ]
+  },
+  "panels": [
+    { "id": 1, "type": "row", "title": "Requests", "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 } },
+    { "id": 2, "type": "timeseries", "title": "Request rate by route group", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 1, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "targets": [{ "refId": "A", "expr": "sum by (route_group) (rate(calc_http_requests_total[5m]))", "legendFormat": "{{route_group}}" }] },
+    { "id": 3, "type": "timeseries", "title": "Errors by route group (5xx share)", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 8, "y": 1, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [{ "refId": "A", "expr": "sum by (route_group) (rate(calc_http_requests_total{status_class=\"5xx\"}[5m])) / sum by (route_group) (rate(calc_http_requests_total[5m]))", "legendFormat": "{{route_group}}" }] },
+    { "id": 4, "type": "timeseries", "title": "Latency p95 by route group", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 16, "y": 1, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum by (route_group, le) (rate(calc_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{route_group}}" }] },
+    { "id": 5, "type": "timeseries", "title": "calculate latency p50 / p95", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 9, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.5, sum by (le) (rate(calc_calculate_duration_seconds_bucket[5m])))", "legendFormat": "p50" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(calc_calculate_duration_seconds_bucket[5m])))", "legendFormat": "p95" }
+      ] },
+    { "id": 6, "type": "timeseries", "title": "Open SSE streams", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 8, "y": 9, "w": 8, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "calc_sse_streams_open", "legendFormat": "{{instance}}" }] },
+    { "id": 7, "type": "timeseries", "title": "OTP by outcome", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 16, "y": 9, "w": 8, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "sum by (outcome) (increase(calc_otp_total[1h]))", "legendFormat": "{{outcome}}" }] },
+
+    { "id": 10, "type": "row", "title": "Jobs", "gridPos": { "x": 0, "y": 17, "w": 24, "h": 1 } },
+    { "id": 11, "type": "timeseries", "title": "Queue depth", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 18, "w": 8, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "max by (queue) (calc_queue_depth)", "legendFormat": "{{queue}}" }] },
+    { "id": 12, "type": "timeseries", "title": "Oldest job age by queue group", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 8, "y": 18, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{ "refId": "A", "expr": "max by (queue_group) (calc_queue_oldest_job_age_seconds)", "legendFormat": "{{queue_group}}" }] },
+    { "id": 13, "type": "timeseries", "title": "Job failures and dead letters", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 16, "y": 18, "w": 8, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "sum by (queue) (increase(calc_jobs_failed_total[1h]))", "legendFormat": "failed {{queue}}" },
+        { "refId": "B", "expr": "sum by (queue) (increase(calc_jobs_dead_lettered_total[1h]))", "legendFormat": "dead-lettered {{queue}}" }
+      ] },
+    { "id": 14, "type": "timeseries", "title": "PDF render time p95", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 26, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(calc_pdf_render_duration_seconds_bucket[15m])))", "legendFormat": "p95" }] },
+    { "id": 15, "type": "timeseries", "title": "Provider latency p95", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 8, "y": 26, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum by (provider, le) (rate(calc_provider_request_duration_seconds_bucket[15m])))", "legendFormat": "{{provider}}" }] },
+    { "id": 16, "type": "timeseries", "title": "Provider error rate", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 16, "y": 26, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [{ "refId": "A", "expr": "sum by (provider) (rate(calc_provider_requests_total{outcome=\"error\"}[15m])) / sum by (provider) (rate(calc_provider_requests_total[15m]))", "legendFormat": "{{provider}}" }] },
+
+    { "id": 20, "type": "row", "title": "Database", "gridPos": { "x": 0, "y": 34, "w": 24, "h": 1 } },
+    { "id": 21, "type": "timeseries", "title": "Pool in use and waiting", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 35, "w": 8, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "sum by (instance) (calc_db_pool_in_use)", "legendFormat": "in use {{instance}}" },
+        { "refId": "B", "expr": "sum by (instance) (calc_db_pool_waiting)", "legendFormat": "waiting {{instance}}" }
+      ] },
+    { "id": 22, "type": "timeseries", "title": "Pool wait time p95", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 8, "y": 35, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(calc_db_pool_wait_seconds_bucket[5m])))", "legendFormat": "p95" }] },
+    { "id": 23, "type": "timeseries", "title": "Replication lag (s) and standbys streaming", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 16, "y": 35, "w": 8, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "max(calc_pg_replication_lag_seconds)", "legendFormat": "largest lag (s)" },
+        { "refId": "B", "expr": "max(calc_pg_standbys_streaming)", "legendFormat": "standbys streaming" },
+        { "refId": "C", "expr": "max(calc_pg_standbys_expected)", "legendFormat": "standbys expected" }
+      ] },
+
+    { "id": 30, "type": "row", "title": "Business and security", "gridPos": { "x": 0, "y": 43, "w": 24, "h": 1 } },
+    { "id": 31, "type": "bargauge", "title": "Payout batches by state", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 44, "w": 12, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "max by (state) (calc_payout_batches)", "legendFormat": "{{state}}" }] },
+    { "id": 32, "type": "timeseries", "title": "Security events", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 12, "y": 44, "w": 12, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "sum by (event) (increase(calc_security_events_total[15m]))", "legendFormat": "{{event}}" }] },
+
+    { "id": 40, "type": "row", "title": "Host, edge and continuity", "gridPos": { "x": 0, "y": 52, "w": 24, "h": 1 } },
+    { "id": 41, "type": "stat", "title": "Up (/readyz through the edge)", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 0, "y": 53, "w": 4, "h": 6 },
+      "targets": [{ "refId": "A", "expr": "max(httpcheck_status{http_status_class=\"2xx\"})", "legendFormat": "up" }] },
+    { "id": 42, "type": "stat", "title": "Certificate days left", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 4, "y": 53, "w": 4, "h": 6 },
+      "targets": [{ "refId": "A", "expr": "min(httpcheck_tls_cert_remaining_seconds) / 86400", "legendFormat": "days" }] },
+    { "id": 43, "type": "stat", "title": "Days since the last backup", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 8, "y": 53, "w": 4, "h": 6 },
+      "targets": [{ "refId": "A", "expr": "(time() - max(file_mtime_seconds{file_name=\"last-success\"})) / 86400", "legendFormat": "days" }] },
+    { "id": 44, "type": "stat", "title": "Days since the last restore test", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 12, "y": 53, "w": 4, "h": 6 },
+      "targets": [{ "refId": "A", "expr": "(time() - max(file_mtime_seconds{file_name=\"last-drill\"})) / 86400", "legendFormat": "days" }] },
+    { "id": 45, "type": "bargauge", "title": "Disk in use", "datasource": { "uid": "${datasource}" }, "gridPos": { "x": 16, "y": 53, "w": 8, "h": 6 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1 } },
+      "targets": [{ "refId": "A", "expr": "max by (host_name, mountpoint) (system_filesystem_utilization_ratio)", "legendFormat": "{{host_name}} {{mountpoint}}" }] }
+  ]
+}

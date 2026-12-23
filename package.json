@@ -10,13 +10,14 @@
     "build": "npm run build -w apps/web",
     "lint": "eslint apps packages",
     "lint:test": "node --test lint/boundaries.test.mjs",
+    "telemetry:test": "node --test deploy/telemetry/telemetry.test.mjs",
     "contract:lint": "REDOCLY_TELEMETRY=off redocly lint --config contract-domain/redocly.yaml contract-domain/openapi.yaml",
     "contract:bundle": "REDOCLY_TELEMETRY=off redocly bundle --config contract-domain/redocly.yaml contract-domain/openapi.yaml --output contract-domain/dist/openapi.json",
     "contract:target": "npm run contract:bundle && node contract-domain/target.mjs",
     "contract:test": "node --test contract-domain/schemathesis.test.mjs contract-domain/idempotency.test.mjs contract-domain/strict.test.mjs contract-domain/fuzz.test.mjs contract-domain/scenarios.test.mjs",
     "contract:types": "node packages/domain-types/scripts/check-drift.mjs",
     "contract:fuzz": "npm run contract:bundle && node contract-domain/fuzz.mjs",
-    "check": "npm run lint && npm run lint:test && npm run contract:lint && npm run contract:bundle && npm run contract:test && npm run check -w packages/domain-types && npm run check -w packages/calc-core && npm run typecheck -w apps/web && npm run test -w apps/web && npm run check -w apps/api && npm run db:check-comments -w apps/api && npm run build",
+    "check": "npm run lint && npm run lint:test && npm run telemetry:test && npm run contract:lint && npm run contract:bundle && npm run contract:test && npm run check -w packages/domain-types && npm run check -w packages/calc-core && npm run typecheck -w apps/web && npm run test -w apps/web && npm run check -w apps/api && npm run db:check-comments -w apps/api && npm run build",
     "migrate": "npm run db:migrate -w apps/api"
   },
   "devDependencies": {

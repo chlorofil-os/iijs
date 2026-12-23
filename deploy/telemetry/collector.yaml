@@ -1,0 +1,214 @@
+# OPS-09 telemetry collector, profiles M and L (doc 20 §2, §8). OpenTelemetry Collector, contrib
+# distribution (confirm: otel/opentelemetry-collector-contrib, a pinned release), one per app host.
+#
+# External export is off by default (doc 20 §8, OQ-52): nothing runs this file until an operator
+# enables it for an approved destination by setting the TELEMETRY_*_URL variables (README.md). Every
+# pipeline redacts before it exports; the app already masks its logs (AP-15), this is the second line.
+#
+# What it gathers:
+#   - app metrics: /metrics (Prometheus text) of every web and worker process on the private port
+#   - app logs: the JSON lines the containers write to stdout (Docker json-file driver)
+#   - app traces: OTLP from the processes, when the tracer provider is registered (AP-15)
+#   - host: filesystem use, the age of the backup and restore-drill markers
+#   - edge: /readyz through the public origin, with the certificate's remaining lifetime
+#   - PostgreSQL: replication lag, read on the primary as a monitoring role without table grants
+#
+# Environment (all required when the collector runs; the secret comes from the secret store, doc 20 §6):
+#   TELEMETRY_METRICS_URL   Prometheus remote-write endpoint of the metrics store
+#   TELEMETRY_LOGS_URL      OTLP/HTTP endpoint of the log store (security logs: 1 year, in India)
+#   TELEMETRY_TRACES_URL    OTLP/HTTP endpoint of the trace store
+#   TELEMETRY_AUTH_HEADER   Authorization header value for the three endpoints
+#   METRICS_TARGETS         YAML list of host:port of the app /metrics, e.g. ["web-1:9464","worker-1:9464"]
+#   PUBLIC_ORIGIN           https://host, as in app.env
+#   TELEMETRY_PG_DSN        libpq DSN of the primary as calc_telemetry (README.md), sslmode=verify-full
+#   TELEMETRY_PG_STANDBYS   number of standbys and read replicas streaming from the primary: 1 in M, 2 in L
+#   BACKUP_DIR              the backup folder of stack.env, mounted read-only at the same path
+#   DEPLOYMENT_ENVIRONMENT  staging or production
+#   SERVICE_HOST            name of this host
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+
+receivers:
+  # App metrics. The port is private (doc 20 §8). (confirm: port 9464 and the path; AP-15 does not serve
+  # /metrics yet)
+  prometheus/app:
+    config:
+      scrape_configs:
+        - job_name: calc-v2
+          scrape_interval: 15s
+          metrics_path: /metrics
+          static_configs:
+            - targets: ${env:METRICS_TARGETS}
+
+  # App logs: one JSON object per line in the body; kept as text so the redaction below sees all of it.
+  filelog/app:
+    include: [/var/lib/docker/containers/*/*-json.log]
+    start_at: end
+    operators:
+      - type: container
+        format: docker
+        add_metadata_from_filepath: false
+
+  # Traces (and OTLP logs, if an exporter is configured in the app later) from the processes.
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Disk over 80% (alert disk-usage). The host root is mounted read-only at /hostfs.
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: 60s
+    scrapers:
+      filesystem:
+        include_fs_types:
+          match_type: strict
+          fs_types: [ext4, xfs, btrfs, zfs]
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+
+  # Backup age (alert backup-age) and restore-drill age (dashboard): backup.sh writes last-success after a
+  # good run. (confirm: last-drill is not written by drill.sh yet, OPS-06)
+  filestats/backup:
+    include: ${env:BACKUP_DIR}/last-*
+    collection_interval: 300s
+
+  # Uptime and certificate expiry, through the edge as a user reaches it.
+  httpcheck/edge:
+    collection_interval: 30s
+    targets:
+      - endpoint: ${env:PUBLIC_ORIGIN}/readyz
+        method: GET
+    metrics:
+      httpcheck.tls.cert_remaining:
+        enabled: true
+
+  # Replication (alerts replication-lag and standby-missing), read on the primary in one query: the largest
+  # replay lag of any connected standby or read replica, how many of them are streaming, and how many the
+  # profile has (TELEMETRY_PG_STANDBYS: 1 in M, 2 in L, doc 20 §5). A standby that disconnected has no row in
+  # pg_stat_replication, so the lag alone reads 0 for it; the streaming count against the expected one is
+  # what catches it. calc_telemetry holds pg_monitor only. (confirm: the read replica of L streams from the
+  # primary, not cascaded from the standby; a cascaded one is not seen here)
+  sqlquery/postgres:
+    driver: postgres
+    datasource: ${env:TELEMETRY_PG_DSN}
+    collection_interval: 30s
+    queries:
+      - sql: "select coalesce(max(extract(epoch from replay_lag)), 0)::float8 as lag_seconds, (count(*) filter (where state = 'streaming'))::float8 as streaming, (${env:TELEMETRY_PG_STANDBYS})::float8 as expected from pg_catalog.pg_stat_replication"
+        metrics:
+          - metric_name: calc_pg_replication_lag_seconds
+            value_column: lag_seconds
+            value_type: double
+            data_type: gauge
+            unit: s
+          - metric_name: calc_pg_standbys_streaming
+            value_column: streaming
+            value_type: double
+            data_type: gauge
+            unit: "1"
+          - metric_name: calc_pg_standbys_expected
+            value_column: expected
+            value_type: double
+            data_type: gauge
+            unit: "1"
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+  resource:
+    attributes:
+      - { key: service.name, value: calc-v2, action: upsert }
+      - { key: deployment.environment, value: "${env:DEPLOYMENT_ENVIRONMENT}", action: upsert }
+      - { key: host.name, value: "${env:SERVICE_HOST}", action: upsert }
+
+  # Redaction before export (doc 20 §8; doc 08: mobile, PAN and tokens masked). Patterns after AP-15 mask.ts:
+  # PAN, an Indian mobile number, a 6-digit code after an otp or code key, a bearer token, an e-mail address.
+  # RE2 has no look-around, so these are simpler than mask.ts and mask somewhat more. (confirm)
+  # The mobile pattern takes the number in every form mask.ts takes: bare, E.164 (+919876543210, the form the
+  # app stores, doc 16), 91 or 0 in front, with a space or hyphen, and URL-encoded (%2B91…, %20). The prefix is
+  # an alternative of its own because there is no word boundary between "91" and the number. The same five
+  # patterns are in every pipeline (telemetry.test.mjs runs them on samples): traces are not masked by the app,
+  # so this is their only redaction.
+  transform/redact-logs:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "[A-Za-z]{5}[0-9]{4}[A-Za-z]", "[PAN]")
+          - replace_pattern(body, "(?:(?:\\+|%2[Bb]|\\b)91(?:[\\s-]|%20)?|%20|\\b0|\\b)[6-9][0-9]{4}(?:[\\s-]|%20)?[0-9]{5}\\b", "[MOBILE]")
+          - replace_pattern(body, "(?i)\\b(otp|code)(\"?\\s*[:=]\\s*\"?)[0-9]{6}\\b", "$${1}$${2}[CODE]")
+          - replace_pattern(body, "(?i)bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [TOKEN]")
+          - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[EMAIL]")
+
+  # A span attribute that is a bare 6-digit value is masked too (mask.ts masks a lone 6-digit code). (confirm)
+  redaction/traces:
+    allow_all_keys: true
+    blocked_values:
+      - "[A-Za-z]{5}[0-9]{4}[A-Za-z]"
+      - "(?:(?:\\+|%2[Bb]|\\b)91(?:[\\s-]|%20)?|%20|\\b0|\\b)[6-9][0-9]{4}(?:[\\s-]|%20)?[0-9]{5}\\b"
+      - "(?i)\\b(otp|code)\"?\\s*[:=]\\s*\"?[0-9]{6}\\b"
+      - "^[0-9]{6}$"
+      - "(?i)bearer\\s+[A-Za-z0-9._~+/=-]+"
+      - "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+    summary: info
+
+  # Metrics carry no free text (labels are route groups, queues, states and outcomes); a label value that
+  # looks like personal data or a secret is masked all the same, so a future label cannot leak one.
+  transform/redact-metrics:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - replace_all_patterns(attributes, "value", "[A-Za-z]{5}[0-9]{4}[A-Za-z]", "[PAN]")
+          - replace_all_patterns(attributes, "value", "(?:(?:\\+|%2[Bb]|\\b)91(?:[\\s-]|%20)?|%20|\\b0|\\b)[6-9][0-9]{4}(?:[\\s-]|%20)?[0-9]{5}\\b", "[MOBILE]")
+          - replace_all_patterns(attributes, "value", "(?i)\\b(otp|code)(\"?\\s*[:=]\\s*\"?)[0-9]{6}\\b", "$${1}$${2}[CODE]")
+          - replace_all_patterns(attributes, "value", "(?i)bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [TOKEN]")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[EMAIL]")
+
+  batch:
+    timeout: 10s
+
+exporters:
+  prometheusremotewrite:
+    endpoint: ${env:TELEMETRY_METRICS_URL}
+    headers:
+      Authorization: ${env:TELEMETRY_AUTH_HEADER}
+    resource_to_telemetry_conversion:
+      enabled: true
+
+  otlphttp/logs:
+    logs_endpoint: ${env:TELEMETRY_LOGS_URL}
+    headers:
+      Authorization: ${env:TELEMETRY_AUTH_HEADER}
+
+  otlphttp/traces:
+    traces_endpoint: ${env:TELEMETRY_TRACES_URL}
+    headers:
+      Authorization: ${env:TELEMETRY_AUTH_HEADER}
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    metrics:
+      receivers: [prometheus/app, hostmetrics, filestats/backup, httpcheck/edge, sqlquery/postgres]
+      processors: [memory_limiter, resource, transform/redact-metrics, batch]
+      exporters: [prometheusremotewrite]
+    logs:
+      receivers: [filelog/app, otlp]
+      processors: [memory_limiter, resource, transform/redact-logs, batch]
+      exporters: [otlphttp/logs]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, redaction/traces, batch]
+      exporters: [otlphttp/traces]

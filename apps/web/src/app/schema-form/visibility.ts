@@ -56,15 +56,13 @@ export function isPathOffered(schema: ClassSchema, path: FieldId, value: FormVal
 }
 
 /**
- * The controls to render for `value`, in the order of disclosure: offered by the schema, and
+ * The schema entries to render for `value`, in the order of disclosure: offered by the schema, and
  * after every shown and required control of the chain that comes before them is answered.
  * Controls that do not apply are left out, not disabled (behaviour 6). `paid_driver` and
  * `ll_employees` are never both shown (behaviour 5; the capabilities never offer both).
- * (confirm: specs/19 types the first argument as the Capability; the schema served for it
- * (`ClassSchema`, which holds the capability) is taken, since the option lists and the gating
- * are in the schema.)
+ * Internal to the unit: the form renders these, `visibleFields` gives their paths.
  */
-export function visibleFields(schema: ClassSchema, value: FormValue): FieldSchema[] {
+export function shownFields(schema: ClassSchema, value: FormValue): FieldSchema[] {
   const shown: FieldSchema[] = [];
   for (const field of schema.fields) {
     if (!isOffered(field, value)) continue;
@@ -75,13 +73,19 @@ export function visibleFields(schema: ClassSchema, value: FormValue): FieldSchem
   return shown;
 }
 
-/** The field paths of `visibleFields`, without repeats. */
-export function visibleFieldIds(schema: ClassSchema, value: FormValue): FieldId[] {
-  return [...new Set(visibleFields(schema, value).map((f) => f.field))];
+/**
+ * The field paths the form shows for `value`, in the order of disclosure, each once (specs/19
+ * "## WEB-04" LLD: pure, ordered).
+ * (confirm: specs/19 types the first argument as the Capability; the schema served for it
+ * (`ClassSchema`, which holds the capability) is taken, since the option lists and the gating
+ * are in the schema.)
+ */
+export function visibleFields(schema: ClassSchema, value: FormValue): FieldId[] {
+  return [...new Set(shownFields(schema, value).map((f) => f.field))];
 }
 
 /** The first shown control that is required and not answered, if any (quote-flow-rules §2.3). */
 export function firstMissing(schema: ClassSchema, value: FormValue): FieldId | undefined {
-  return visibleFields(schema, value).find((f) => isRequired(f, value) && !isAnswered(getPath(value, f.field)) && f.default === undefined)
+  return shownFields(schema, value).find((f) => isRequired(f, value) && !isAnswered(getPath(value, f.field)) && f.default === undefined)
     ?.field;
 }

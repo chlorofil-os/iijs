@@ -1,6 +1,6 @@
 // WEB-04 schema-form: a cover that is on or off (pillion PA, paid driver, IMT-23, geo extension…).
 // Unticked is the field's default and is not sent.
-import { describedBy } from "./shared";
+import { CHECK_CLASS, describedBy } from "./shared";
 
 export interface BooleanInputProps {
   readonly id: string;
@@ -19,7 +19,7 @@ export function BooleanInput({ id, label, value, messages, disabled, onChange, o
         <input
           id={id}
           type="checkbox"
-          className="h-5 w-5 rounded border-input"
+          className={CHECK_CLASS}
           checked={value === true}
           disabled={disabled}
           onBlur={onBlur}

@@ -14,13 +14,13 @@ import { fieldLabel } from "./inputs/shared";
 import { resetDependents } from "./reset";
 import { labelText } from "./text";
 import { type FieldErrors, validateForm } from "./validate";
-import { isRequired, visibleFields } from "./visibility";
+import { isRequired, shownFields } from "./visibility";
 import { addonEntryOf, type FieldId, type FormValue, getPath, setPath } from "./value";
 
 export { fill, humanise, labelText } from "./text";
 export { cleanNumber, type FieldErrors, validateForm } from "./validate";
 export { pruneHidden, resetDependents, toRequest } from "./reset";
-export { firstMissing, holds, isOffered, isRequired, visibleFieldIds, visibleFields } from "./visibility";
+export { firstMissing, holds, isOffered, isRequired, visibleFields } from "./visibility";
 export {
   cloneJson,
   emptyFormValue,
@@ -33,6 +33,13 @@ export {
 } from "./value";
 export { fieldLabel, optionLabel } from "./inputs/shared";
 
+/**
+ * (confirm: specs/19 names the props `capability value onChange errors`; the class schema served
+ * for the capability (`ClassSchema`, which holds it) is passed as `schema`, since the option lists
+ * and the gating are in the schema. `lists`, `submitted`, `disabled` and `choices` are what
+ * behaviour 7 and 8 need from the caller: the card's option lists for `validateRequest`, the save
+ * press for the "required" hint, and the band ranges of the card.)
+ */
 export interface SchemaFormProps {
   /** The class schema; its capability names the class. */
   readonly schema: ClassSchema;
@@ -91,7 +98,7 @@ function messagesOf(errors: FieldErrors, path: FieldId): string[] {
 export function SchemaForm({ schema, lists, value, onChange, errors, submitted, disabled, choices }: SchemaFormProps) {
   const baseId = useId();
   const [touched, setTouched] = useState<ReadonlySet<FieldId>>(new Set());
-  const shown = visibleFields(schema, value);
+  const shown = shownFields(schema, value);
   const client = useMemo(
     () => (lists === undefined ? undefined : validateForm(schema, lists, value)),
     [schema, lists, value],

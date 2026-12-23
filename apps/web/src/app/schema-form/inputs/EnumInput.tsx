@@ -3,7 +3,7 @@
 // always chosen, never typed (behaviour 7).
 import type { FieldSchema, FieldValue } from "@calc-v2/calc-core";
 import { t } from "../../strings";
-import { describedBy, FieldFrame, INPUT_CLASS, optionLabel, storedOption } from "./shared";
+import { describedBy, FieldFrame, FOCUS_WITHIN_RING, INPUT_CLASS, optionLabel, storedOption } from "./shared";
 
 export interface EnumInputProps {
   readonly id: string;
@@ -44,7 +44,7 @@ export function EnumInput({ id, field, label, value, required, messages, disable
             return (
               <label
                 key={String(option)}
-                className={`flex min-h-12 min-w-0 cursor-pointer items-center justify-center rounded-md border px-2 py-1.5 text-center text-sm leading-tight ${
+                className={`flex min-h-12 min-w-0 cursor-pointer items-center justify-center rounded-md border px-2 py-1.5 text-center text-sm leading-tight ${FOCUS_WITHIN_RING} ${
                   checked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background text-foreground"
                 }`}
               >

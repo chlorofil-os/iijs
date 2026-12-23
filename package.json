@@ -17,7 +17,7 @@
     "contract:test": "node --test contract-domain/schemathesis.test.mjs contract-domain/idempotency.test.mjs contract-domain/strict.test.mjs contract-domain/fuzz.test.mjs contract-domain/scenarios.test.mjs",
     "contract:types": "node packages/domain-types/scripts/check-drift.mjs",
     "contract:fuzz": "npm run contract:bundle && node contract-domain/fuzz.mjs",
-    "check": "npm run lint && npm run lint:test && npm run telemetry:test && npm run contract:lint && npm run contract:bundle && npm run contract:test && npm run check -w packages/domain-types && npm run check -w packages/calc-core && npm run typecheck -w apps/web && npm run test -w apps/web && npm run check -w apps/api && npm run db:check-comments -w apps/api && npm run build",
+    "check": "npm run lint && npm run lint:test && npm run telemetry:test && npm run contract:lint && npm run contract:bundle && npm run contract:test && npm run check -w packages/domain-types && npm run check -w packages/calc-core && npm run check -w apps/web && npm run check -w apps/api && npm run db:check-comments -w apps/api && npm run build",
     "migrate": "npm run db:migrate -w apps/api"
   },
   "devDependencies": {

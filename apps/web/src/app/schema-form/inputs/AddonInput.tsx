@@ -7,7 +7,7 @@ import type { FieldSchema } from "@calc-v2/calc-core";
 import { labelText } from "../text";
 import { type FieldId, isObject } from "../value";
 import { NumberInput } from "./NumberInput";
-import { INPUT_CLASS } from "./shared";
+import { CHECK_CLASS, INPUT_CLASS } from "./shared";
 
 /** The amount sources of an add-on, in the order offered. */
 const SOURCES = ["amount", "pct_of_idv", "pct_of_od"] as const;
@@ -43,7 +43,7 @@ export function AddonInput({ id, entry, label, fields, value, messages, disabled
         <input
           id={id}
           type="checkbox"
-          className="h-5 w-5 rounded border-input"
+          className={CHECK_CLASS}
           checked={ticked}
           disabled={disabled}
           onBlur={() => onBlur(entry)}

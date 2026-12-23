@@ -9,6 +9,21 @@ import type { FieldId } from "../value";
 export const INPUT_CLASS =
   "block min-h-12 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60";
 
+/**
+ * A tick box: the ring shows where the keyboard focus is (WCAG 2.2 AA 2.4.7), set here rather than
+ * left to the forms plugin's defaults.
+ */
+export const CHECK_CLASS =
+  "h-5 w-5 rounded border-input focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+/**
+ * The ring on the visible box around a visually hidden control (a radio drawn as a segment): it
+ * shows while the control inside has keyboard focus (WCAG 2.2 AA 2.4.7), so arrowing through a
+ * group shows which option has focus before one is chosen.
+ */
+export const FOCUS_WITHIN_RING =
+  "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2";
+
 /** Enum fields whose options are list values of the card stored as whole numbers in the request. */
 export const NUMERIC_ENUMS: ReadonlySet<FieldId> = new Set([
   "inputs.ncb_pct",

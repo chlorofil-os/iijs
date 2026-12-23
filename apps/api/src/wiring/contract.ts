@@ -13,6 +13,7 @@ import type { Iam } from "./iam.js";
 import { logger } from "../platform/observability/index.js";
 import type { DirectoryHandlers } from "../workspace/directory/index.js";
 import type { Handler, HandlerRequest, HandlerResponse } from "../workspace/http.js";
+import type { ShareHandlers } from "../workspace/share/index.js";
 import type { StoreHandlers } from "../workspace/store/index.js";
 import type { SyncHandlers } from "../workspace/sync/index.js";
 
@@ -39,15 +40,17 @@ export interface ContractSurfaceOptions {
 }
 
 /**
- * The route table of the contract surface: WS-07 directory, WS-01 store (L0 document, L1 cards)
- * and WS-02 sync (L2), paths of `@chlorofil-os/core` dist/contract/openapi.d.ts.
+ * The route table of the contract surface: WS-07 directory, WS-01 store (L0 document, L1 cards),
+ * WS-02 sync (L2) and WS-04 share (L4 grants, links, permissions), paths of `@chlorofil-os/core`
+ * dist/contract/openapi.d.ts.
  */
 export function contractRoutes(units: {
   directory: DirectoryHandlers;
   store: StoreHandlers;
   sync: SyncHandlers;
+  share: ShareHandlers;
 }): ContractRoute[] {
-  const { directory, store, sync } = units;
+  const { directory, store, sync, share } = units;
   return [
     { method: "GET", path: "/capabilities", handler: directory.getCapabilities },
     { method: "GET", path: "/me", handler: directory.getMe },
@@ -64,6 +67,14 @@ export function contractRoutes(units: {
     { method: "POST", path: "/workspaces/:ws/cards/:id/move", handler: store.moveCard },
     { method: "GET", path: "/workspaces/:ws/sync/pull", handler: sync.syncPull },
     { method: "POST", path: "/workspaces/:ws/sync/push", handler: sync.syncPush },
+    { method: "GET", path: "/workspaces/:ws/cards/:id/permissions", handler: share.getEffectivePermissions },
+    { method: "GET", path: "/workspaces/:ws/cards/:id/grants", handler: share.listGrants },
+    { method: "POST", path: "/workspaces/:ws/cards/:id/grants", handler: share.createGrant },
+    { method: "DELETE", path: "/workspaces/:ws/cards/:id/grants/:grantId", handler: share.deleteGrant },
+    { method: "GET", path: "/workspaces/:ws/cards/:id/links", handler: share.listLinkTokens },
+    { method: "POST", path: "/workspaces/:ws/cards/:id/links", handler: share.createLinkToken },
+    { method: "DELETE", path: "/workspaces/:ws/cards/:id/links/:linkId", handler: share.revokeLinkToken },
+    { method: "POST", path: "/links/:token", handler: share.redeemLinkToken },
   ];
 }
 

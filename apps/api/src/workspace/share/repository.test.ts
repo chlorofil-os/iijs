@@ -1,0 +1,185 @@
+// WS-04 share against the migrated dev database (specs/19 "## WS-04" Tests; migration 0047). It
+// runs in the dev box as calc_app, never on a host. Every test has its own workspaces and users
+// (user ids are referenced by id only, so random ids serve).
+//
+// - token not stored in clear (workspace.links holds the SHA-256 only);
+// - revoked link fails, and the grant its redemption made goes with it;
+// - a grant opens the workspace row to the grantee (policy_workspaces_members) and to no one else;
+// - a non-staff caller never reaches a board through a link (specs/19 WS-01 behaviour 5);
+// - grants vanish when the user is disabled (revokeAllOf as the system actor).
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadConfig } from "../../platform/config/index.js";
+import { randomToken, sha256 } from "../../platform/crypto/index.js";
+import { createDb } from "../../platform/db/index.js";
+import type { Actor, Database } from "../../platform/db/index.js";
+import { createWorkspaceRepository } from "../store/index.js";
+import type { CardContent, WorkspaceOwnership, WorkspaceRepository } from "../store/index.js";
+import { createShareRepository } from "./index.js";
+import type { ShareRepository } from "./index.js";
+
+const keys = mkdtempSync(join(tmpdir(), "calc-share-"));
+let db: Database;
+let workspaces: WorkspaceRepository;
+let shares: ShareRepository;
+
+const SYSTEM: Actor = { kind: "system" };
+const agent = (): Actor => ({ kind: "agent", userId: randomUUID() });
+
+const content = (parentId: string | null, type: string): CardContent => ({
+  parentId, orderKey: "V", type, title: type, autoTitle: false, data: { note: type }, capabilities: {},
+});
+
+/** A workspace with a root and one child card `A`; returns its id and the child's id. */
+async function workspaceOf(actor: Actor, ownership: WorkspaceOwnership): Promise<{ ws: string; card: string }> {
+  const ws = randomUUID();
+  const card = randomUUID();
+  const made = await workspaces.as(actor).transact(ws, { write: true, create: { title: "Share test", ownership } }, async (tx) => {
+    await tx.writeCard("root", content(null, ownership.kind === "board" ? "board" : "book"));
+    await tx.writeCard(card, content("root", "client"));
+    await tx.touch({ title: "Share test" });
+    return true;
+  });
+  expect(made).toBe(true);
+  return { ws, card };
+}
+
+const book = (actor: Actor): WorkspaceOwnership => ({ kind: "book", ownerUserId: actor.userId ?? null, sharedRoleNames: [], provisionKey: null });
+
+beforeAll(() => {
+  writeFileSync(join(keys, "kek.json"), JSON.stringify({ 1: randomBytes(32).toString("base64") }));
+  const role = (name: string) => {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+    if (decodeURIComponent(url.username) !== name) url.searchParams.set("options", `-crole=${name}`);
+    return url.toString();
+  };
+  const config = loadConfig({
+    NODE_ENV: "development", HTTP_HOST: "127.0.0.1", HTTP_PORT: "3000", PUBLIC_ORIGIN: "https://calc.example.in",
+    DATABASE_URL: role("calc_app"), DATABASE_READONLY_URL: role("calc_readonly"), DATABASE_POOL_MAX: "4",
+    CRYPTO_PEPPER: "test-pepper", KEY_DRIVER: "file", KEY_REF: join(keys, "kek.json"), KEY_ACTIVE_VERSION: "1",
+    STORAGE_DRIVER: "fs", STORAGE_FS_ROOT: "/tmp", OTP_DRIVER: "console", EMAIL_DRIVER: "console", LLM_DRIVER: "off",
+  });
+  db = createDb(config);
+  workspaces = createWorkspaceRepository(db);
+  shares = createShareRepository(db);
+});
+
+afterAll(async () => {
+  await db.close();
+  rmSync(keys, { recursive: true });
+});
+
+describe("workspace.links", () => {
+  it("holds the SHA-256 of the token, never the token", async () => {
+    const owner = agent();
+    const { ws, card } = await workspaceOf(owner, book(owner));
+    const token = randomToken(32);
+    const link = await shares.as(owner).insertLink({ workspaceId: ws, cardId: card, tokenHash: sha256(token), role: "viewer", expiresAt: null, createdBy: owner.userId as string });
+    expect(link.tokenHash).toBe(sha256(token));
+    const rows = await db.withTransaction(SYSTEM, (trx) => trx.selectFrom("workspace.links").selectAll().where("workspace_id", "=", ws).execute());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.token_hash).toBe(sha256(token));
+    expect(JSON.stringify(rows)).not.toContain(token);
+  });
+
+  it("is redeemed into a viewer grant once per user; revoked, it is not redeemed and its grants go", async () => {
+    const owner = agent();
+    const friend = agent();
+    const { ws, card } = await workspaceOf(owner, book(owner));
+    const token = randomToken(32);
+    const link = await shares.as(owner).insertLink({ workspaceId: ws, cardId: card, tokenHash: sha256(token), role: "viewer", expiresAt: null, createdBy: owner.userId as string });
+
+    // Before redeeming, the friend does not see the workspace.
+    expect(await workspaces.as(friend).getWorkspace(ws)).toBeNull();
+    const first = await shares.as(friend).redeem(sha256(token), friend.userId as string);
+    expect(first).toMatchObject({ workspaceId: ws, cardId: card, role: "viewer", grant: { granteeUserId: friend.userId, linkId: link.linkId, role: "viewer" } });
+    const again = await shares.as(friend).redeem(sha256(token), friend.userId as string);
+    expect(again?.grant?.grantId).toBe(first?.grant?.grantId);
+    expect(await workspaces.as(friend).getWorkspace(ws)).not.toBeNull();
+
+    expect(await shares.as(owner).revokeLink(ws, card, link.linkId)).toBe(true);
+    expect(await shares.as(owner).revokeLink(ws, card, link.linkId)).toBe(false);
+    expect(await shares.as(friend).redeem(sha256(token), friend.userId as string)).toBeNull();
+    expect(await shares.as(friend).grantsHeld(friend.userId as string, ws)).toEqual([]);
+    expect(await workspaces.as(friend).getWorkspace(ws)).toBeNull();
+  });
+
+  it("never opens a board to a non-staff caller", async () => {
+    const creator = randomUUID();
+    const board: WorkspaceOwnership = { kind: "board", ownerUserId: null, sharedRoleNames: ["operations"], provisionKey: null };
+    const { ws, card } = await workspaceOf(SYSTEM, board);
+    const token = randomToken(32);
+    await shares.as(SYSTEM).insertLink({ workspaceId: ws, cardId: card, tokenHash: sha256(token), role: "viewer", expiresAt: null, createdBy: creator });
+    const partner: Actor = { kind: "partner", userId: randomUUID(), partnerId: randomUUID() };
+    expect(await shares.as(partner).redeem(sha256(token), partner.userId as string)).toBeNull();
+    expect(await workspaces.as(partner).getWorkspace(ws)).toBeNull();
+  });
+});
+
+describe("workspace.grants", () => {
+  it("open the workspace row to the grantee only, and are replaced per card and user", async () => {
+    const owner = agent();
+    const friend = agent();
+    const stranger = agent();
+    const { ws, card } = await workspaceOf(owner, book(owner));
+    expect(await workspaces.as(friend).getWorkspace(ws)).toBeNull();
+
+    const made = await shares.as(owner).putGrant({ workspaceId: ws, cardId: card, granteeUserId: friend.userId as string, role: "viewer", createdBy: owner.userId as string });
+    const changed = await shares.as(owner).putGrant({ workspaceId: ws, cardId: card, granteeUserId: friend.userId as string, role: "editor", createdBy: owner.userId as string });
+    expect(changed.grantId).toBe(made.grantId);
+    expect(changed.role).toBe("editor");
+
+    expect(await workspaces.as(friend).getWorkspace(ws)).not.toBeNull();
+    expect(await workspaces.as(stranger).getWorkspace(ws)).toBeNull();
+    expect((await shares.as(friend).grantsHeld(friend.userId as string, ws)).map((grant) => grant.cardId)).toEqual([card]);
+    expect(await shares.as(owner).directGrantsOn(ws, [card, "root"])).toEqual([changed]);
+
+    expect(await shares.as(owner).deleteGrant(ws, "root", made.grantId)).toBe(false);
+    expect(await shares.as(owner).deleteGrant(ws, card, made.grantId)).toBe(true);
+    expect(await workspaces.as(friend).getWorkspace(ws)).toBeNull();
+  });
+
+  it("vanish when the user is disabled: grants to and by the user, and the user's links", async () => {
+    const owner = agent();
+    const friend = agent();
+    const stranger = agent();
+    const { ws, card } = await workspaceOf(owner, book(owner));
+    await shares.as(owner).putGrant({ workspaceId: ws, cardId: "root", granteeUserId: friend.userId as string, role: "owner", createdBy: owner.userId as string });
+    await shares.as(friend).putGrant({ workspaceId: ws, cardId: card, granteeUserId: stranger.userId as string, role: "viewer", createdBy: friend.userId as string });
+    const token = randomToken(32);
+    await shares.as(friend).insertLink({ workspaceId: ws, cardId: card, tokenHash: sha256(token), role: "viewer", expiresAt: null, createdBy: friend.userId as string });
+    expect(await workspaces.as(stranger).getWorkspace(ws)).not.toBeNull();
+
+    expect(await shares.as(SYSTEM).revokeAllOf(friend.userId as string)).toBeGreaterThanOrEqual(2);
+
+    expect(await shares.as(SYSTEM).grantsHeld(friend.userId as string, null)).toEqual([]);
+    expect(await shares.as(SYSTEM).grantsHeld(stranger.userId as string, null)).toEqual([]);
+    expect(await workspaces.as(friend).getWorkspace(ws)).toBeNull();
+    expect(await workspaces.as(stranger).getWorkspace(ws)).toBeNull();
+    expect(await shares.as(stranger).redeem(sha256(token), stranger.userId as string)).toBeNull();
+  });
+
+  it("name the owner who set the current role as the granter, and are revoked with that owner only", async () => {
+    const owner = agent();
+    const friend = agent();
+    const stranger = agent();
+    const { ws, card } = await workspaceOf(owner, book(owner));
+    await shares.as(owner).putGrant({ workspaceId: ws, cardId: "root", granteeUserId: friend.userId as string, role: "owner", createdBy: owner.userId as string });
+    const made = await shares.as(owner).putGrant({ workspaceId: ws, cardId: card, granteeUserId: stranger.userId as string, role: "viewer", createdBy: owner.userId as string });
+    // A granter other than the actor is refused (policy_grants_creator on the proposed row, policy_grants_regranter on the update).
+    await expect(
+      shares.as(friend).putGrant({ workspaceId: ws, cardId: card, granteeUserId: stranger.userId as string, role: "owner", createdBy: owner.userId as string }),
+    ).rejects.toThrow();
+    const changed = await shares.as(friend).putGrant({ workspaceId: ws, cardId: card, granteeUserId: stranger.userId as string, role: "owner", createdBy: friend.userId as string });
+    expect(changed.grantId).toBe(made.grantId);
+    expect(changed.createdBy).toBe(friend.userId);
+
+    await shares.as(SYSTEM).revokeAllOf(owner.userId as string);
+    expect((await shares.as(SYSTEM).grantsHeld(stranger.userId as string, ws)).map((grant) => [grant.cardId, grant.role])).toEqual([[card, "owner"]]);
+    await shares.as(SYSTEM).revokeAllOf(friend.userId as string);
+    expect(await shares.as(SYSTEM).grantsHeld(stranger.userId as string, ws)).toEqual([]);
+  });
+});

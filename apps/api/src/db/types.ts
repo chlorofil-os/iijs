@@ -2420,6 +2420,80 @@ export interface WorkspaceDeletedWorkspaces {
   workspace_id: string;
 }
 
+export interface WorkspaceGrants {
+  /**
+   * Role held on the subtree: viewer, editor or owner (contract Role). Updatable: a grant to the same user on the same card replaces the role.
+   */
+  access_role: string;
+  /**
+   * Root of the shared subtree: root or a lower-case card UUID (workspace.cards).
+   */
+  card_id: string;
+  /**
+   * UTC instant the grant was made; set by the database.
+   */
+  created_at: Generated<string>;
+  /**
+   * User (iam.users.user_id, by id only) who granted the role: the owner who shared, or the creator of the redeemed link.
+   */
+  created_by_user_id: string;
+  /**
+   * Primary key, UUID v7; the contract Grant.id.
+   */
+  grant_id: Generated<string>;
+  /**
+   * User (iam.users.user_id, by id only) who holds the role; the contract user principal id.
+   */
+  grantee_user_id: string;
+  /**
+   * Link (workspace.links) whose redemption made the grant; NULL for a direct grant.
+   */
+  link_id: string | null;
+  /**
+   * Workspace of the shared card (workspace.workspaces); the grant goes with the card.
+   */
+  workspace_id: string;
+}
+
+export interface WorkspaceLinks {
+  /**
+   * Role the link gives: always viewer (doc 13 §2: a link gives the viewer role only).
+   */
+  access_role: Generated<string>;
+  /**
+   * Root of the shared subtree: root or a lower-case card UUID (workspace.cards).
+   */
+  card_id: string;
+  /**
+   * UTC instant the link was made; set by the database.
+   */
+  created_at: Generated<string>;
+  /**
+   * User (iam.users.user_id, by id only) who made the link; its grants are revoked when that user is disabled or anonymised.
+   */
+  created_by_user_id: string;
+  /**
+   * UTC instant from which the link opens nothing; NULL for a link without expiry.
+   */
+  expires_at: string | null;
+  /**
+   * Primary key, UUID v7; the contract LinkToken.id.
+   */
+  link_id: Generated<string>;
+  /**
+   * UTC instant the link was revoked; NULL while it was not. The only updatable column.
+   */
+  revoked_at: string | null;
+  /**
+   * SHA-256 (hex) of the link token, a CSPRNG value of at least 128 bits. The token itself is never stored.
+   */
+  token_hash: string;
+  /**
+   * Workspace of the shared card (workspace.workspaces); the link goes with the card.
+   */
+  workspace_id: string;
+}
+
 export interface WorkspaceMutations {
   /**
    * Client-generated UUID of the contract Mutation, reused by the client on retry.
@@ -2594,6 +2668,8 @@ export interface DB {
   "tariff.third_party_amounts": TariffThirdPartyAmounts;
   "workspace.cards": WorkspaceCards;
   "workspace.deleted_workspaces": WorkspaceDeletedWorkspaces;
+  "workspace.grants": WorkspaceGrants;
+  "workspace.links": WorkspaceLinks;
   "workspace.mutations": WorkspaceMutations;
   "workspace.stream_tickets": WorkspaceStreamTickets;
   "workspace.tombstones": WorkspaceTombstones;

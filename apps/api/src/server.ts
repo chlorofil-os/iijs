@@ -5,8 +5,8 @@
 // Built so far: AP-01 config, AP-02 db, AP-05 http, AP-06 crypto, AP-07 audit, AP-08 jobs,
 // AP-09 storage, AP-10 documents, AP-11 settings, AP-13 notify, AP-14 pdf, AP-15 observability,
 // AP-16 events, AP-18 authz, AP-20 housekeeping (wiring/platform.ts), IAM-01 to IAM-05,
-// IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-03 stream, WS-07
-// directory) at `/api/chlorofil`. Ports of units not built yet have interim implementations
+// IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-03 stream, WS-04
+// share, WS-07 directory) at `/api/chlorofil`. Ports of units not built yet have interim implementations
 // below, each marked.
 import { createPartnerEnricher } from "./partners/partners/index.js";
 import { reportRoutes } from "./reporting/reports/index.js";
@@ -34,6 +34,7 @@ import { DOCUMENT_LIMITS, createStoreHandlers, createWorkspaceRepository } from 
 import { createSyncHandlers } from "./workspace/sync/index.js";
 import { STREAM_MAX_SECONDS, createStreamService, createStreamTickets, registerStreamRoutes, revalidateWith } from "./workspace/stream/index.js";
 import type { StreamService } from "./workspace/stream/index.js";
+import { createShare, createShareHandlers, createShareRepository, subscribeShareHandlers } from "./workspace/share/index.js";
 import { CONTRACT_BASE, contractRoutes, mountContractSurface } from "./wiring/contract.js";
 import { buildPlatform } from "./wiring/platform.js";
 import type { PlatformOptions, PlatformUnits } from "./wiring/platform.js";
@@ -95,6 +96,10 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
     for (const purger of iam.purgers) platform.housekeeping.registerPurger(purger);
     const repository = createWorkspaceRepository(db);
     subscribeDirectoryHandlers(platform.events, { repository, provisioner: roleProvisioner });
+    // WS-04: grants and links; UserDisabled and UserAnonymised revoke a user's grants (doc 14 §5).
+    const shares = createShareRepository(db);
+    const share = createShare({ shares, workspaces: repository });
+    subscribeShareHandlers(platform.events, shares);
     const tariff = buildTariff(platform, { publicOrigin: config.http.publicOrigin, throttles: iam.throttles });
 
     const partners = buildPartners(platform, iam);
@@ -118,10 +123,12 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       // AP-10: the multipart parser of upload routes (AP-05 leaves the transport to AP-10).
       await registerUploadParser(app.server);
 
-      // WS-01 / WS-02 / WS-07: the ChloroFilOS contract surface (doc 13 §6 Surface A).
+      // WS-01 / WS-02 / WS-04 / WS-07: the ChloroFilOS contract surface (doc 13 §6 Surface A).
+      // What a caller holds: WS-07 membership over the whole workspace, WS-04 grants and redeemed
+      // links on card subtrees.
       const access: WorkspaceAccess = {
         view: (caller, ws) => db.withTransaction(caller.actor, async tx => ({
-          workspace: (await membershipOf(tx, caller, ws))?.held ?? null, cards: new Map(),
+          workspace: (await membershipOf(tx, caller, ws))?.held ?? null, cards: await share.cardsHeld(caller, ws),
         })),
       };
       const store = createStoreHandlers({ repository, access, basePath: CONTRACT_BASE });
@@ -132,7 +139,10 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
           { type: "bearer" },
         ], features: { streamTicket: true }, streamMaxSeconds: STREAM_MAX_SECONDS },
         ports: {
-          list: caller => db.withTransaction(caller.actor, tx => listFor(tx, caller, new Map())),
+          list: async caller => {
+            const granted = await share.workspacesGranted(caller);
+            return db.withTransaction(caller.actor, tx => listFor(tx, caller, granted));
+          },
           ensure: async caller => {
             await ensureWorkspaces({ repository: repository.as(caller.actor), provisioner: roleProvisioner }, caller);
           },
@@ -145,6 +155,7 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         },
       });
       const sync = createSyncHandlers({ repository, access });
+      const shareHandlers = createShareHandlers({ repository, shares, access });
       // WS-03: the L3 stream over the WS-02 change feed, sessions re-validated through IAM-04
       // (by id, never sliding the idle expiry); stream tickets in the database every node shares.
       const stream = createStreamService({
@@ -154,7 +165,7 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       await mountContractSurface(app.server, {
         iam,
         bodyLimit: CONTRACT_BODY_LIMIT,
-        routes: contractRoutes({ directory, store, sync }),
+        routes: contractRoutes({ directory, store, sync, share: shareHandlers }),
         mount: (scope, csrf) => registerStreamRoutes(scope, { stream, authenticator: iam.authenticator, csrf }),
       });
 

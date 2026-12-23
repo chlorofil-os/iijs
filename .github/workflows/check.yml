@@ -58,7 +58,12 @@ jobs:
       - name: Install
         # npm install, not npm ci: the runner resolves package-lock.json after a dependency change
         # (here the exceljs overrides), and the resolved lockfile is kept as an artifact to commit.
-        run: npm install --no-audit --no-fund
+        # npm keeps locked versions on install; the update re-resolves the audited packages within
+        # their ranges and the exceljs overrides.
+        run: |
+          npm install --no-audit --no-fund
+          npm update vite unzipper uuid semver --no-audit --no-fund
+          npm ls vite unzipper uuid --all | grep -E 'vite@|unzipper@|uuid@' | sort -u
 
       - name: Keep the resolved lockfile
         uses: actions/upload-artifact@v4

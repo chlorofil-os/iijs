@@ -34,7 +34,7 @@ import { DOCUMENT_LIMITS, createStoreHandlers, createWorkspaceRepository } from 
 import { createSyncHandlers } from "./workspace/sync/index.js";
 import { CONTRACT_BASE, contractRoutes, mountContractSurface } from "./wiring/contract.js";
 import { buildPlatform } from "./wiring/platform.js";
-import type { PlatformUnits } from "./wiring/platform.js";
+import type { PlatformOptions, PlatformUnits } from "./wiring/platform.js";
 import { buildTariff, tariffRoutes } from "./wiring/tariff.js";
 import { checkRouteTable, domainRoutes, mountHealth, mountPublicRoutes, registerDomainRoutes } from "./wiring/routes.js";
 
@@ -72,9 +72,10 @@ function guards(iam: Iam): RouteGuards {
  * public manifest and storage download, and health; `worker` serves health only and runs the
  * pg-boss workers and schedules (AP-08, AP-20). Both roles define every queue and start AP-08,
  * so a web node can enqueue. (confirm: the worker's health listener uses the same HTTP_HOST /
- * HTTP_PORT)
+ * HTTP_PORT) `options` carries what an installation supplies beyond its configuration (the KMS
+ * client of profiles M and L).
  */
-export async function buildServer(config: Config, role: ProcessRole): Promise<Server> {
+export async function buildServer(config: Config, role: ProcessRole, options: PlatformOptions = {}): Promise<Server> {
   // Tier 0–1: config is loaded by the caller (fail fast in main.ts), then the pool.
   const db = createDb(config);
   let app: App | undefined;
@@ -83,7 +84,7 @@ export async function buildServer(config: Config, role: ProcessRole): Promise<Se
 
   try {
     // Tiers 1–4 of the platform: constructed only, no I/O (queues are defined, not created).
-    platform = buildPlatform(config, db, role);
+    platform = buildPlatform(config, db, role, options);
     // IAM-01 to IAM-05: sign-in and the session layer behind the AP-18 guard and the AP-05 CSRF check.
     const iam = await buildIam(config, db, { notify: platform.notify, settings: platform.settings, crypto: platform.crypto,
       events: platform.events, enricher: createPartnerEnricher(db) });

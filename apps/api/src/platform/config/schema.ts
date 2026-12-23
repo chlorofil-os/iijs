@@ -410,6 +410,10 @@ export interface ParsedEnv {
   appUrl?: string;
   /** DEV_SIGN_IN_EMAIL is set (refused in production). */
   devSignIn?: boolean;
+  /** Inputs of the driver combination table (OPS-07, drivers.ts). */
+  kek?: KekConfig;
+  /** CLAMD_ADDRESS is set; a malformed one is reported as malformed, not as missing. */
+  scanner?: boolean;
 }
 
 /** Parses every key and collects every issue; it does not stop at the first bad key. */
@@ -446,7 +450,11 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
   const oauth = readOAuth(env, issues);
   const devSignIn = readDevSignIn(read);
 
-  const parsed: ParsedEnv = { issues, env: nodeEnv, debug, publicOrigin, appUrl, devSignIn: present(env.DEV_SIGN_IN_EMAIL) !== undefined };
+  const parsed: ParsedEnv = {
+    issues, env: nodeEnv, debug, publicOrigin, appUrl, devSignIn: present(env.DEV_SIGN_IN_EMAIL) !== undefined,
+    scanner: present(env.CLAMD_ADDRESS) !== undefined,
+    ...(kek === undefined ? {} : { kek }),
+  };
   if (
     issues.length > 0 ||
     nodeEnv === undefined ||

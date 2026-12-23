@@ -18,6 +18,8 @@ function roleOf(argv: readonly string[]): ProcessRole {
 async function main(): Promise<void> {
   const role = roleOf(process.argv.slice(2));
   const config = loadConfig(process.env);
+  // (confirm) No KMS client is passed: the specs name no KMS product, so KEY_DRIVER kms and
+  // kms-public-key (profiles M and L) refuse to start here until one is wired (PlatformOptions.kms).
   const server = await buildServer(config, role);
 
   let stopping = false;

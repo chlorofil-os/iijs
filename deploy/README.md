@@ -47,3 +47,7 @@ deploy/backup/drill.sh /etc/calc-v2 "2026-12-22 09:30:00+00"    # the state at a
 It restores into a scratch container, compares the row count of every table with the live database, checks every stored file against its checksum, prints the time it took and removes the scratch copy. It never writes to the live database or the backups. Rate-limit counters are not backed up and start again from zero.
 
 To recover for real on a new host: copy `/etc/calc-v2` and the backup folder there, restore into the `pgdata` volume with the `pgbackrest … restore` line of `drill.sh`, unpack the newest file archive into the `objects` volume, then run `deploy.sh`.
+
+## Profiles S, M and L
+
+`deploy/profiles/{s,m,l}.env.example` hold the driver choices and sizes of the three profiles of doc 20 §2; this host is profile S. A key with a value is the profile's choice; an empty key is a value or secret of the installation. In production the server refuses to start without `CLAMD_ADDRESS`, and with `KEY_DRIVER=file` when others can read the key file (doc 20 §4).

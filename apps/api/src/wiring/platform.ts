@@ -5,7 +5,7 @@
 import { audit } from "../platform/audit/index.js";
 import type { Config } from "../platform/config/index.js";
 import { createCrypto } from "../platform/crypto/index.js";
-import type { Crypto } from "../platform/crypto/index.js";
+import type { Crypto, KmsClient } from "../platform/crypto/index.js";
 import type { Database } from "../platform/db/index.js";
 import { createClamdScanner, createDocuments, devPassScanner } from "../platform/documents/index.js";
 import type { Documents } from "../platform/documents/index.js";
@@ -62,9 +62,19 @@ function sweepRecorder(db: Database): SweepRecorder {
   };
 }
 
-export function buildPlatform(config: Config, db: Database, role: ProcessRole): PlatformUnits {
+/** What an installation supplies to the platform beyond its configuration. */
+export interface PlatformOptions {
+  /**
+   * The KMS behind KEY_DRIVER `kms` (profile M) and `kms-public-key` (profile L), doc 20 §2, §4.
+   * Without it those drivers refuse to start (AP-06). (confirm: the specs name no KMS product, so
+   * no client ships yet and `main.ts` passes none; profiles M and L need one wired here.)
+   */
+  kms?: KmsClient;
+}
+
+export function buildPlatform(config: Config, db: Database, role: ProcessRole, options: PlatformOptions = {}): PlatformUnits {
   // Tier 1: AP-06 crypto, AP-09 storage, AP-11 settings.
-  const crypto = createCrypto(config);
+  const crypto = createCrypto(config, options.kms);
   const storage = createStorage(config, crypto);
   const settings = createSettings(db);
 

@@ -40,6 +40,8 @@ function prodEnv(overrides: Record<string, string | undefined> = {}): NodeJS.Pro
     PUBLIC_ORIGIN: "https://calc.example.in",
     KEY_DRIVER: "kms",
     KEY_REF: "kms-key-fixture-01",
+    // OPS-07: production refuses to start without a virus scanner (doc 20 §4).
+    CLAMD_ADDRESS: "clamd:3310",
     ...overrides,
   });
 }

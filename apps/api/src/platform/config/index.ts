@@ -1,6 +1,7 @@
 // AP-01 config: one typed, validated, immutable config object (specs/16 "## AP-01").
 // This is the only place that reads the process environment; every other unit receives Config.
 // Business settings (branding, toggles, legal details) are platform.settings (AP-11), not here.
+import { driverIssues } from "./drivers.js";
 import { ConfigError, parseEnv } from "./schema.js";
 import type { Config, ConfigIssue, ParsedEnv } from "./schema.js";
 
@@ -62,11 +63,16 @@ function deepFreeze<T>(value: T): T {
 
 /**
  * Builds the config from the given environment. Throws a ConfigError that lists every bad key
- * (missing, malformed or failing a production check) and never a value.
+ * (missing, malformed, failing a production check or an unsafe driver combination of
+ * drivers.ts) and never a value.
  */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const parsed = parseEnv(env);
-  const issues = parsed.env === "production" ? [...parsed.issues, ...productionIssues(parsed)] : parsed.issues;
+  const issues = [
+    ...parsed.issues,
+    ...(parsed.env === "production" ? productionIssues(parsed) : []),
+    ...driverIssues(parsed),
+  ];
   if (issues.length > 0 || parsed.config === undefined) throw new ConfigError(issues);
   return deepFreeze(parsed.config);
 }

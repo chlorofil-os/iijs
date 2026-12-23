@@ -52,8 +52,8 @@ jobs:
       - name: Node
         uses: actions/setup-node@v4
         with:
-          # (confirm) No Node version is stated in the specs; 22 matches the @types/node of the workspaces.
-          node-version: 22
+          # (confirm) No Node version is stated in the specs; 24 is what @chlorofil-os 0.4.3 requires (>=24.18).
+          node-version: 24
 
       - name: Install
         # npm install, not npm ci: the runner resolves package-lock.json after a dependency change

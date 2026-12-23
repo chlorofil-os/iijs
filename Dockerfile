@@ -1,5 +1,5 @@
 # One image, two shapes: `api` runs web, migrations and commands; `api-render` adds the Chromium the worker prints with.
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
@@ -10,7 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build -w apps/web && npm run build -w apps/api
 
-FROM node:22-bookworm-slim AS modules
+FROM node:24-bookworm-slim AS modules
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
@@ -19,7 +19,7 @@ COPY packages/calc-core/package.json packages/calc-core/
 COPY packages/domain-types/package.json packages/domain-types/
 RUN npm ci --omit=dev --no-audit --no-fund -w apps/api -w packages/calc-core
 
-FROM node:22-bookworm-slim AS api
+FROM node:24-bookworm-slim AS api
 ENV NODE_ENV=production HTTP_HOST=0.0.0.0 HTTP_PORT=3000 WEB_ROOT=/app/web
 WORKDIR /app
 COPY --from=modules /app ./
@@ -35,7 +35,7 @@ HEALTHCHECK --interval=10s --timeout=4s --start-period=30s --retries=3 \
 ENTRYPOINT ["node", "--enable-source-maps"]
 CMD ["apps/api/dist/main.mjs", "--role", "web"]
 
-FROM node:22-bookworm-slim AS chromium
+FROM node:24-bookworm-slim AS chromium
 RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/*
 
 FROM chromium AS api-render

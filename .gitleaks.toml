@@ -1,0 +1,14 @@
+# Secret scan settings: gitleaks' default rules, without the files that hold test values only.
+# Tests and fixtures carry labelled fake keys (fixture-...), sample tokens for the masking tests
+# and idempotency UUIDs; specs/reference holds tariff seed data whose lookup fields are named "key".
+# The repository rule stands: no real secret is ever committed, test files included.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test values and tariff seed data"
+paths = [
+  '''\.test\.tsx?$''',
+  '''\.fixture\.ts$''',
+  '''^specs/reference/.*\.json$''',
+]

@@ -59,6 +59,14 @@ export function createS3ObjectStore(config: S3StoreConfig): ObjectStore {
     checkKey(key);
     const checked = body.pipe(integrityCheck(meta));
     body.once("error", (error) => checked.destroy(error));
+    // The SDK pipes the body into the request without watching it for errors: a failed integrity
+    // check (or source) would leave the request waiting for bytes. Abort it and report the cause.
+    const abort = new AbortController();
+    let streamError: unknown;
+    checked.once("error", (error) => {
+      streamError = error;
+      abort.abort();
+    });
     try {
       await client.send(
         new PutObjectCommand({
@@ -71,8 +79,11 @@ export function createS3ObjectStore(config: S3StoreConfig): ObjectStore {
           ChecksumSHA256: Buffer.from(meta.sha256, "hex").toString("base64"),
           ServerSideEncryption: config.endpoint === undefined ? "AES256" : undefined, // (confirm: SSE-S3 on AWS)
         }),
+        { abortSignal: abort.signal },
       );
     } catch (error) {
+      if (streamError instanceof StorageError) throw streamError;
+      if (streamError !== undefined) throw new StorageError("internal", "storage write failed", { cause: streamError });
       throw mapError(error, "write");
     }
   }

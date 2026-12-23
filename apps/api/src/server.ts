@@ -1,0 +1,212 @@
+// AP-00 server, the composition root (specs/16 "## AP-00"): the only unit that knows every
+// module. Builds the units in dependency order (doc 14 §8), wires the ports (doc 14 §6) and the
+// routes, and runs one process role. `main.ts` is the command line around it.
+//
+// Built so far: AP-01 config, AP-02 db, AP-05 http, AP-06 crypto, AP-07 audit, AP-08 jobs,
+// AP-09 storage, AP-10 documents, AP-11 settings, AP-13 notify, AP-14 pdf, AP-15 observability,
+// AP-16 events, AP-18 authz, AP-20 housekeeping (wiring/platform.ts), IAM-01 to IAM-05,
+// IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-07
+// directory) at `/api/chlorofil`. Ports of units not built yet have interim implementations
+// below, each marked.
+import { createPartnerEnricher } from "./partners/partners/index.js";
+import { reportRoutes } from "./reporting/reports/index.js";
+import { buildCommission } from "./wiring/commission.js";
+import { buildPolicies } from "./wiring/policies.js";
+import { buildPartners } from "./wiring/partners.js";
+import { registerPrivacyPorts } from "./wiring/privacy.js";
+import { mountClient } from "./wiring/client.js";
+import { sql } from "kysely";
+import type { Config } from "./platform/config/index.js";
+import { createDb } from "./platform/db/index.js";
+import { createAccessGuard } from "./platform/authz/index.js";
+import { buildIam } from "./wiring/iam.js";
+import type { Iam } from "./wiring/iam.js";
+import { registerUploadParser } from "./platform/documents/index.js";
+import { createApp } from "./platform/http/index.js";
+import type { App, Route, RouteGuards } from "./platform/http/index.js";
+import { logger } from "./platform/observability/index.js";
+import type { ReadinessCheck } from "./platform/observability/index.js";
+import { createDirectoryHandlers, ensureWorkspaces, listFor, membershipOf, roleProvisioner, subscribeDirectoryHandlers } from "./workspace/directory/index.js";
+import { CSRF_COOKIE, SESSION_COOKIE } from "./iam/sessions/index.js";
+import { CSRF_HEADER } from "./platform/http/index.js";
+import type { WorkspaceAccess } from "./workspace/store/index.js";
+import { DOCUMENT_LIMITS, createStoreHandlers, createWorkspaceRepository } from "./workspace/store/index.js";
+import { createSyncHandlers } from "./workspace/sync/index.js";
+import { CONTRACT_BASE, contractRoutes, mountContractSurface } from "./wiring/contract.js";
+import { buildPlatform } from "./wiring/platform.js";
+import type { PlatformUnits } from "./wiring/platform.js";
+import { buildTariff, tariffRoutes } from "./wiring/tariff.js";
+import { checkRouteTable, domainRoutes, mountHealth, mountPublicRoutes, registerDomainRoutes } from "./wiring/routes.js";
+
+export type ProcessRole = "web" | "worker";
+
+export interface Server {
+  /**
+   * Adds `/api/v1` routes before `start()` (for a unit wired outside `wiring/routes.ts`, and
+   * for tests). Throws after start.
+   */
+  registerRoutes(routes: readonly Route[]): void;
+  /** The platform units, for units wired outside this file and for tests. */
+  readonly platform: PlatformUnits;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** Raw contract body cap: the stored-document limit plus room for `meta` and whitespace. */
+const CONTRACT_BODY_LIMIT = DOCUMENT_LIMITS.maxDocumentBytes + 64 * 1024;
+
+// --- Ports ------------------------------------------------------------------------------------
+
+/** AP-18 gets the principal from IAM-04 `authenticateRequest`; the step-up guard is IAM-09. */
+function guards(iam: Iam): RouteGuards {
+  return {
+    access: createAccessGuard(iam.resolvePrincipal),
+    stepUp: (action) => iam.stepUp(action),
+  };
+}
+
+// --------------------------------------------------------------------------------------------
+
+/**
+ * Builds the server of one process role. `web` serves the domain API, the contract surface, the
+ * public manifest and storage download, and health; `worker` serves health only and runs the
+ * pg-boss workers and schedules (AP-08, AP-20). Both roles define every queue and start AP-08,
+ * so a web node can enqueue. (confirm: the worker's health listener uses the same HTTP_HOST /
+ * HTTP_PORT)
+ */
+export async function buildServer(config: Config, role: ProcessRole): Promise<Server> {
+  // Tier 0–1: config is loaded by the caller (fail fast in main.ts), then the pool.
+  const db = createDb(config);
+  let app: App | undefined;
+  let platform: PlatformUnits | undefined;
+  let started = false;
+
+  try {
+    // Tiers 1–4 of the platform: constructed only, no I/O (queues are defined, not created).
+    platform = buildPlatform(config, db, role);
+    // IAM-01 to IAM-05: sign-in and the session layer behind the AP-18 guard and the AP-05 CSRF check.
+    const iam = await buildIam(config, db, { notify: platform.notify, settings: platform.settings, crypto: platform.crypto,
+      events: platform.events, enricher: createPartnerEnricher(db) });
+    for (const purger of iam.purgers) platform.housekeeping.registerPurger(purger);
+    const repository = createWorkspaceRepository(db);
+    subscribeDirectoryHandlers(platform.events, { repository, provisioner: roleProvisioner });
+    const tariff = buildTariff(platform, { publicOrigin: config.http.publicOrigin, throttles: iam.throttles });
+
+    const partners = buildPartners(platform, iam);
+    const policies = buildPolicies(platform, partners.partners);
+    const commission = buildCommission(platform, partners.partners, partners.kyc, iam.users, policies.booking);
+    // IAM-10: the modules' Anonymiser and DataExporter ports (doc 14 §6).
+    registerPrivacyPorts(iam.privacy, { db, partners: partners.partners, statementExporter: commission.exporter });
+
+    // Tier 2: the HTTP kernel with the guards of the higher units.
+    app = await createApp({ config, csrf: iam.csrf, guards: guards(iam) });
+
+    // AP-15 `/readyz`: database reachable on both pools. (confirm: "migrations at the expected
+    // version" needs the expected version from AP-03, which has no runtime interface yet)
+    const checks: ReadinessCheck[] = [
+      { name: "database", check: () => db.withReadonly(async (trx) => void (await sql`select 1`.execute(trx))) },
+      { name: "database_app", check: () => db.withTransaction({ kind: "system" }, async (trx) => void (await sql`select 1`.execute(trx))) },
+    ];
+    mountHealth(app.server, checks);
+
+    if (role === "web") {
+      // AP-10: the multipart parser of upload routes (AP-05 leaves the transport to AP-10).
+      await registerUploadParser(app.server);
+
+      // WS-01 / WS-02 / WS-07: the ChloroFilOS contract surface (doc 13 §6 Surface A).
+      const access: WorkspaceAccess = {
+        view: (caller, ws) => db.withTransaction(caller.actor, async tx => ({
+          workspace: (await membershipOf(tx, caller, ws))?.held ?? null, cards: new Map(),
+        })),
+      };
+      const store = createStoreHandlers({ repository, access, basePath: CONTRACT_BASE });
+      const directory = createDirectoryHandlers({
+        repository, access, basePath: CONTRACT_BASE,
+        capabilities: { levels: ["L0", "L1", "L2"], auth: [
+          { type: "cookie", loginUrl: "/sign-in", cookieName: SESSION_COOKIE, csrf: { cookie: CSRF_COOKIE, header: CSRF_HEADER } },
+          { type: "bearer" },
+        ] },
+        ports: {
+          list: caller => db.withTransaction(caller.actor, tx => listFor(tx, caller, new Map())),
+          ensure: async caller => {
+            await ensureWorkspaces({ repository: repository.as(caller.actor), provisioner: roleProvisioner }, caller);
+          },
+          me: caller => db.withTransaction(caller.actor, async tx => {
+            const user = await iam.users.getUser(tx, caller.userId);
+            return user ? { name: user.fullName } : null;
+          }),
+          provisioned: (caller, ws) => db.withTransaction(caller.actor, async tx =>
+            (await membershipOf(tx, caller, ws))?.provisioned ?? false),
+        },
+      });
+      const sync = createSyncHandlers({ repository, access });
+      await mountContractSurface(app.server, {
+        iam,
+        bodyLimit: CONTRACT_BODY_LIMIT,
+        routes: contractRoutes({ directory, store, sync }),
+      });
+
+      // Public routes outside /api/v1: the manifest at the site root, the fs storage download.
+      mountPublicRoutes(app.server, platform);
+      if (config.http.webRoot !== undefined) await mountClient(app.server, config.http.webRoot);
+
+      // The domain API at /api/v1.
+      registerDomainRoutes(app, await iam.webRoutes());
+      registerDomainRoutes(app, domainRoutes(platform, partners.partners));
+      registerDomainRoutes(app, tariffRoutes(tariff));
+      registerDomainRoutes(app, partners.routes);
+      registerDomainRoutes(app, policies.routes);
+      registerDomainRoutes(app, commission.routes);
+      registerDomainRoutes(app, reportRoutes(db));
+    }
+  } catch (err) {
+    await db.close();
+    throw err;
+  }
+
+  const built = app;
+  const units = platform;
+  return {
+    platform: units,
+
+    registerRoutes(routes) {
+      if (started) throw new Error("routes must be registered before start()");
+      if (role !== "web") throw new Error("the worker role serves no domain routes");
+      registerDomainRoutes(built, routes);
+    },
+
+    async start() {
+      if (started) return;
+      checkRouteTable(built);
+      started = true;
+      // AP-08: connect and create or update every defined queue (both roles); the worker then
+      // runs the handlers and the AP-20 schedules. The pgboss schema is installed by db:migrate.
+      await units.jobs.start();
+      if (role === "worker") await units.jobs.startWorkers();
+      await built.server.listen({ host: config.http.host, port: config.http.port });
+      logger.info("api started", {
+        role,
+        address: `http://${config.http.host}:${String(config.http.port)}`,
+        contract: role === "web" ? CONTRACT_BASE : undefined,
+      });
+    },
+
+    async stop() {
+      // Stops accepting connections and waits for the in-flight requests, then drains the jobs
+      // (running handlers finish), closes the PDF browser, then the pools.
+      try {
+        await built.server.close();
+      } finally {
+        try {
+          await units.jobs.stop();
+        } finally {
+          try {
+            await units.pdf.close();
+          } finally {
+            await db.close();
+          }
+        }
+      }
+    },
+  };
+}

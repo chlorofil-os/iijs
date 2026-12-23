@@ -1,0 +1,89 @@
+# CD-01 contract-domain: Redocly CLI lint rules for openapi.yaml (`npm run contract:lint`).
+# The recommended set, with the rules that carry a convention of specs/15 "## CD-01" raised to
+# errors, plus those conventions the built-in rules cannot express as configurable rules
+# (`rule/...`). A lint error fails `npm run check`.
+extends:
+  - recommended
+
+rules:
+  # A private API: there is no licence to declare.
+  info-license: off
+  # `/quotes/calculate` and `/quotes/verify` sit beside `/quotes/{id}`. The id is a UUID
+  # (`format: uuid`), so a literal segment never matches it.
+  no-ambiguous-paths: off
+
+  # Every component is used: a schema nobody references is not part of the contract.
+  no-unused-components: error
+
+  # JSON and file uploads for the published import endpoints.
+  request-mime-type:
+    severity: error
+    allowedValues:
+      - application/json
+      - multipart/form-data
+  # CSV and XLSX for the server-generated exports of doc 06 §6 to §7 (statements, worksheets,
+  # reports, the import template).
+  response-mime-type:
+    severity: error
+    allowedValues:
+      - application/json
+      - application/problem+json
+      - text/csv
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+  paths-kebab-case: error
+
+  # Convention 2: every operation lists its error responses, and they are problem details.
+  operation-4xx-response: error
+  operation-4xx-problem-details-rfc7807: error
+
+  # Convention 7: `429` carries `Retry-After`.
+  response-contains-header:
+    severity: error
+    names:
+      "429":
+        - Retry-After
+
+  # Convention 8: one tag per doc 06 section, one operationId per operation.
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-tag-defined: error
+  operation-singular-tag: error
+  tag-description: error
+  operation-summary: error
+  operation-description: error
+
+  # Tests: every example validates against its schema.
+  no-invalid-media-type-examples: error
+  no-invalid-schema-examples: error
+  no-invalid-parameter-examples: error
+
+  # Convention 3: money and percentages are pattern-checked strings. No schema is a float.
+  rule/no-number-type:
+    subject:
+      type: Schema
+      property: type
+    assertions:
+      notPattern: /^number$/
+    message: "`type: number` is not allowed: money is the Money schema, a percentage the Percent schema, a count an integer."
+    severity: error
+
+  # Convention 6: each operation declares the roles that may call it (source of the AP-18
+  # authorisation-matrix test).
+  rule/operation-x-roles:
+    subject:
+      type: Operation
+      property: x-roles
+    assertions:
+      defined: true
+    message: "Every operation declares `x-roles`."
+    severity: error
+
+  # Convention 8: operationId is <tag><Verb><Noun>, the tag being one of the seven sections.
+  rule/operation-id-tag-verb-noun:
+    subject:
+      type: Operation
+      property: operationId
+    assertions:
+      pattern: /^(auth|catalog|quotes|partners|policies|finance|admin)[A-Z][a-z]+[A-Z][A-Za-z0-9]*$/
+    message: "operationId is <tag><Verb><Noun>, for example quotesCreateQuote."
+    severity: error

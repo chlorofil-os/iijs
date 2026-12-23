@@ -1,0 +1,49 @@
+# Running calc-v2 on one host
+
+One host runs everything: Caddy at the edge (TLS), the web process, the worker and PostgreSQL, with ClamAV beside them, each in a container. Needs Docker with Compose, git, openssl and curl.
+
+## First installation
+
+```sh
+deploy/init-env.sh /etc/calc-v2 https://calc.example.in ops@example.in   # settings and secrets; "internal" instead of the e-mail for a private certificate
+deploy/deploy.sh /etc/calc-v2
+docker compose -p calc-v2 exec web node apps/api/dist/create-admin.mjs --name "Full Name" --mobile +919876543210
+```
+
+- Put a real `OTP_DRIVER` and `EMAIL_DRIVER` in `/etc/calc-v2/app.env` before the first sign-in (`apps/api/.env.example` names every key). With `console` nobody receives a code.
+- Point `BACKUP_DIR` in `/etc/calc-v2/stack.env` at storage on another machine, in India.
+- Keep copies of `kek.json`, `db.env` and `objects.pass` apart from the backups. Without `kek.json` no PAN or bank account can be read again; without the other two no backup can be opened.
+- ClamAV scans every upload and needs about 1.5 GB of memory. Its first start downloads the signatures and takes a few minutes; documents show "Scanning" until then.
+
+Modules start switched off except the calculator and saved quotes. An administrator switches them on in the Modules card, under Operations.
+
+## A new release
+
+```sh
+git pull && deploy/deploy.sh /etc/calc-v2
+```
+
+It builds the commit (never uncommitted changes), migrates, starts the new version and checks it through the edge. If the new version does not become healthy the previous one is started again and the script fails. Migrations only go forward: the previous version must be able to run on the new schema. `deploy.sh /etc/calc-v2 <commit>` returns to an earlier commit.
+
+## Backups
+
+Run every night, for example from a systemd timer or cron, and alert on a non-zero exit:
+
+```sh
+deploy/backup/backup.sh /etc/calc-v2
+```
+
+- Database: an encrypted full backup, plus every change archived within 10 minutes. 14 full backups are kept.
+- Stored files: one encrypted archive a night, kept 14 days.
+- `last-success` in the backup folder holds the time of the last good run.
+
+## Restore drill, every quarter
+
+```sh
+deploy/backup/drill.sh /etc/calc-v2                             # the newest state
+deploy/backup/drill.sh /etc/calc-v2 "2026-12-22 09:30:00+00"    # the state at a moment
+```
+
+It restores into a scratch container, compares the row count of every table with the live database, checks every stored file against its checksum, prints the time it took and removes the scratch copy. It never writes to the live database or the backups. Rate-limit counters are not backed up and start again from zero.
+
+To recover for real on a new host: copy `/etc/calc-v2` and the backup folder there, restore into the `pgdata` volume with the `pgbackrest … restore` line of `drill.sh`, unpack the newest file archive into the `objects` volume, then run `deploy.sh`.

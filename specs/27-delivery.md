@@ -1,0 +1,95 @@
+# 27 — Dependency-ordered delivery
+
+A row is complete when its evidence exists for each applicable profile. Specs define target behaviour. Migrations and the published OpenAPI file describe current storage and wire support.
+
+| Order | Units | Depends on | Acceptance evidence |
+| --- | --- | --- | --- |
+| 1 | DB-01, TEN-01, ENT-01 | AP-01, AP-05, AP-18 | resolve scope before repositories, deny missing context, profile matrix |
+| 2 | DB-02/03, TEN-02/03 | 1 | SQLite restart and promotion, pooled isolation, restore and placement fencing |
+| 3 | IAM, ENT-02, BILL-01, BRAND-01 | 1–2 | role and module matrix, revision checks and free installation |
+| 4 | CAT, TAR, CC, QUO, WEB-03–05 | 3 | golden vectors, NCB transfer, rounding parity, authoritative quote and PDF replay |
+| 5 | PRT, POL, WEB-07, POL-04 | 3–4 | KYC, booking, import, renewals, local and hosted extraction gates |
+| 6 | COM, RPT, WEB-08 | 5 | M-12–15, scoped statements, reversal and tax-year tests |
+| 7 | BILL-02/03, BRAND-02/03 | 3 | billing replay and domain reassignment tests |
+| 8 | OPS-03–12 | all applicable rows | generated contract and client parity, load and recovery evidence, doc 11 launch approvals |
+
+For every row update doc 06, CD-01, DT-01 and schema migrations before enabling clients. A pending professional gate blocks its affected capability. No fallback may silently activate it.
+
+## Status following the audit
+
+| Finding in doc 21 | Changes available for verification in the dev environment | Remaining work |
+| --- | --- | --- |
+| Calculator | Migration 0027 stores transfer eligibility and rounding. TAR-04, QUO and WEB use the published defaults. Migration 0028 reconciles signed adjustments and retains GST groups. Browser and API tests cover whole-rupee saving. | Complete the publication lifecycle, verify enabled transfer, offline replay and mixed insurer defaults. Confirm the source tariff before launch. |
+| M-12 to M-14 | Migration 0022, batch PDF ownership, masked Aadhaar verifier hook. Existing TDS field retained. | Wire verified evidence and expiry, local masking verifier and COM handlers. Reconcile pre-existing GST rows before upgrade. |
+| Reporting and search | Migration 0021 adds trigram indexes and two invoker views. | Remaining RPT-01 reports, plan checks, SQLite lookup and restore verification. |
+| AI | Local or hosted Messages endpoints with a separate approval and document preparation callback. | Connect the approved POL-04 processor. No processing without it. Other protocols require adapters. |
+| Contract | Published operations include module settings, session capabilities and quote rounding inputs. Development sign-in excluded. | Verify handlers and response schemas, add control and product APIs, publish and regenerate. |
+| Deployment | Dedicated PostgreSQL binds placement and session epochs. The workspace reads effective modules at startup. Quote saves and tariff reads recheck access. The SQLite lease queue is separate. | Integrate storage, tenant registry and scope into request, sync and worker lifecycles. Billing and white-labelling extensions remain design work for implementation. |
+
+Run migration checks on an isolated development database before rollout. Verify prior data presence before 0022, review the generated DB projection, run the workspace checks and build the target contract. The new SQLite test uses Node's built-in SQLite API. Do not enable pooled database placement or switch the web process to SQLite based on these changes alone.
+
+## Review of 2026-12-22: progress and todo
+
+Verified in the dev environment (`npm run check`, `e2e/isolated.sh`, `e2e/quote.mjs`, `e2e/quote-browser.mjs`, Chrome).
+
+| # | Finding | State | Commits |
+| --- | --- | --- | --- |
+| 1 | Server provisioned desk, board and tariff-root workspaces the client discards (one `rootType` per mount) | Done: only `book` workspaces are provisioned and listed (`MOUNTED_ROOT_TYPE`) | `fb7b48a` |
+| 2 | `round_off` summed into a premium disclosure section, so sections did not add up to net | Done: "Rounding adjustment" row after GST, section `payable`; engine 2.2.0 | `6f432d1`, `691f61a` |
+| 3 | Any user could choose the premium rounding | Done: read-only note for everyone; override for `tariff_admin` / `super_admin` only; server refuses others with 403 | `a09b732` |
+| 4 | Class schema rebuilt the whole tariff bundle per request, ignored `on`, 503 without a card | Done: cached per bundle tag, `?on=`, constant lists as fallback; spec 17 CAT-01 b5 | `10fa0e6`, `6ec658f` |
+| 5 | A deleted workspace came back from a cached tab | Done: `workspace.deleted_workspaces` (migration 0029); re-create 409, document PUT 404 | `199b046` |
+| 6 | Quote and comparison cards inconsistent; old-app wording | Done: one searchable insurer picker, same rounding note, named missing field, "GST 18%", new disclaimer, labelled engine-size ranges, even chip grids | `a09b732`, `e82627f` |
+| 7 | Framework usage gaps | Done: `ctx.confirm`, `onError`, `describe` ≤ 2 KB, assistant seeded only when configured, `workspaces: true` required, "This month" view, server card placement | `b6f47d9`, `199b046` |
+| 8 | Doc drift and unfiled framework needs | Done: docs 11, 13, 14, 15, 19 and CONTRIBUTING.md; needs filed in chlorofil `specs/app-requirements.md` (A-1 to A-7) | `aa7410f`, `99996d8`, `bcdabea`, `812b60d` |
+
+Todo:
+
+- [x] Every role gets a book; its other tools are cards in it (OQ-63).
+- [ ] Confirm or change the proposed defaults OQ-62 to OQ-69 in doc 11 (including "This month" by UTC or IST month, OQ-68).
+- [ ] Push the framework needs commit `42af0c6b` in the chlorofil repo (remote `chlorofil-os/chlorofil-src`) once approved.
+- [ ] `PUT …/document` still replaces the tree without the placement rules (OQ-66).
+- [ ] Hash navigation to a freshly created workspace bounces back until reload (framework shell behaviour; file with the framework if it persists).
+- [ ] WS-03 stream, WS-04 share, WS-05 engagement stay unbuilt (OQ-64).
+
+## Quote documents (QUO-03)
+
+Built: the PDF job names the quote only and prints the insured block; `pdf_failed`; staff access to any quote's PDF; QR check with its public page (off by default); the two-year sweep of `quotes.subjects`; migration 0031 (a partner sees the PDFs of its own quotes); the rows of a rate card are read in key order; Chromium in the dev image.
+
+- [x] Shared links (`quotes.share_links`, migrations 0039 and 0040) last 7 days unless the user chooses, 30 at most; both are the site setting `quotes.share_links`. The owner sees and ends them. They open the PDF only; the L4 link of doc 06 §4 still needs WS-04 (OQ-64).
+- [x] `POST /quotes/{id}/convert`: served by POL-02, because the check of the partner needs PRT-01; `GET /me/capabilities` says whether to offer it. Off until `features.flags.quote_conversion` is on.
+- [x] Staff see every quote, with filters and ordering, in the Quotes card.
+
+## Deployment, partners, policies, commission and payouts
+
+Built: OPS-05 and OPS-06 (`deploy/README.md`), PRT-01 to PRT-03, POL-01, POL-02, COM-01 to COM-06, POL-03, POL-05, RPT-01, and the operation cards (WEB-08, doc 19). Modules `partners`, `policies`, `commissions`, `payouts`, `renewals` and `reporting` are installed and off until an administrator switches them on.
+
+Decisions taken where the specs were silent or disagreed, all to confirm:
+
+- [ ] Changing the PAN, bank account or licence withdraws the verification of the document that proved it.
+- [ ] A renewed licence waiting for its check does not end the authority of the verified one.
+- [ ] A payout needs a verified bank account; statements for unregistered partners have their own number series.
+- [ ] With a tax adviser: every rate and threshold, TDS to the paisa rather than the rupee, a certificate whose limit is smaller than the entry, tax on adjustments, a bounced payout without a second tax.
+
+Open:
+
+- [ ] ClamAV is the scanner (`CLAMD_ADDRESS`, doc 20 §4); confirm the product.
+- [ ] POL-04 (reading policies with AI) waits for OQ-47.
+- [ ] With a tax adviser: whether a payout that is sent again may stand on a new tax invoice, as it does now.
+- [ ] A partner statement as PDF and a bank file: XLSX and CSV exist, the bank format is not decided.
+- [ ] A renewal reminder is lost if no worker runs on its day.
+- [x] Cut and pay: what a partner kept on a cancelled policy becomes a recoverable, unpaid TDS and clawbacks are taken off the next payouts or flagged as owed by the partner (`mis.cut_and_pay_config.offset_mode`), and booking checks the partners allowed it and their caps (`mis.cut_and_pay_partners`, empty by default). Migration 0045, OQ-72.
+- [ ] Cut and pay stays switched off until counsel advises (OQ-40). Before then: recoveries carry no commission (taxable value 0), but the payout document and the statement do not yet show them as a deduction of their own with a description (COM-05 `describe` says "Adjustment", COM-06).
+- [ ] Inactive partners cannot sign in, so `inactive_statement_access` has no effect yet.
+- [x] The published contract has no partner, policy, commission or payout operations yet. CD-01 publishes every operation the PRT-01 to PRT-03, POL-01 to POL-03, POL-05, COM-01 to COM-06 and RPT-01 handlers serve; `/policies/export` and `/extract/policy` wait for their handlers.
+- [ ] A repeated `POST /policies` or `POST /payout-batches` answers `409`, not the first record that POL-02 rule 5 promises; the contract says so (OQ-71). A client that lost the first answer reads the record back from the list.
+- [ ] One PostgreSQL backend stopped during one of about ten trial backups and the database restarted. Not reproduced; the app rides over it.
+
+## Passkeys (IAM-06)
+
+Built on `node:crypto` without a library: registration without attestation, sign-in, confirmation of sensitive actions, rename and removal. ES256, Ed25519 and RS256.
+
+A step-up is recorded with its method and opens only the actions that accept it; a recovery code opens the change of factors alone (migration 0038). Sessions from before the migration confirm once more.
+
+- [x] IAM-07: Google and Microsoft accounts sign in and can be linked (`iam/oauth`). A provider is offered once its `OAUTH_<NAME>_CLIENT_ID` and `_CLIENT_SECRET` are set and `auth.oauth_providers` does not switch it off; the redirect address to register is `<origin>/api/v1/auth/oauth/<name>/callback`. Staff need `auth.staff_oauth_domains` (Google) or the tenant (Microsoft). A development machine without credentials gets a stand-in for Google. Not yet tried with the real providers.
+- [ ] An outside review of `iam/passkeys/webauthn.ts` before production, or a maintained library in its place.

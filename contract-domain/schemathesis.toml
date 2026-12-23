@@ -1,0 +1,68 @@
+# CD-01 contract-domain: Schemathesis settings for the conformance run against the running server
+# (OPS-03, `npm run contract:fuzz`; doc 10 §3). The run needs a seeded test database and a
+# signed-in session per role; it never runs against production.
+#
+# The runner sets two environment variables and starts one run per role:
+#   CONTRACT_FUZZ_BASE_URL  origin and base path of the server under test, ending in /api/v1
+#   CONTRACT_FUZZ_TOKEN     bearer access token of the role's seeded test user
+# Roles: customer, agent, partner, operations, finance, tariff_admin, super_admin. A role that
+# `x-roles` does not list gets the documented `403`.
+# (confirm: the specs ask for "auth for each role" without naming the mechanism; a bearer token
+# per run is the smallest one, and a bearer request needs no CSRF header.)
+
+base-url = "${CONTRACT_FUZZ_BASE_URL}"
+headers = { Authorization = "Bearer ${CONTRACT_FUZZ_TOKEN}" }
+
+# The server refuses unknown fields and parameters (doc 08 S10); none is generated as valid input.
+[generation]
+allow-extra-parameters = false
+
+# Checks (OPS-03 rule 4): schema conformance, status codes, the RFC 9457 error shape (through
+# the documented problem responses), rejection of invalid input.
+#
+# Expected statuses. The contract documents answers that depend on state or rules its schemas
+# cannot express, so a correct server gives them to schema-valid requests:
+#   422  capability rules per vehicle class (doc 03 §11): `QuoteInputs` is one schema for all
+#        classes, so a valid body may be an unsupported combination, carry a field the class does
+#        not offer, or name a tariff that is missing (OPS-03 rule 4 asserts this 422)
+#   429  the rate limiter, documented on every operation
+#   409  a quote not in a state that allows the request (PDF, convert)
+#   410  a shared link that is over
+#   413  a valid body larger than the request size cap
+#   304  a generated `If-None-Match` of `*` matches every stored copy (RFC 9110)
+# One list for all operations: `status_code_conformance` still refuses a status an operation does
+# not document. `400` stays out of the valid-input list: it is only for a request that cannot be
+# read. `contract-domain/schemathesis.test.mjs` checks both lists against the contract.
+[checks]
+not_a_server_error.enabled = true
+status_code_conformance.enabled = true
+content_type_conformance.enabled = true
+response_headers_conformance.enabled = true
+response_schema_conformance.enabled = true
+negative_data_rejection.enabled = true
+negative_data_rejection.expected-statuses = ["400", "401", "403", "404", "413", "415", "422", "429", "5xx"]
+positive_data_acceptance.enabled = true
+positive_data_acceptance.expected-statuses = ["2xx", "304", "401", "403", "404", "409", "410", "413", "415", "422", "429", "5xx"]
+missing_required_header.enabled = true
+ignored_auth.enabled = true
+
+# Not fuzzed: the sign-in and step-up challenge endpoints (each call sends a code or a link and
+# counts against the rate limits of doc 06 §2) and payment recording (doc 06 §7: recording or
+# clearing the reference of a payment, COM-05). The sign-in filters apply from the phase that adds
+# those operations.
+[[operations]]
+include-path-regex = "/auth/(otp|magic-link|step-up)/request$"
+enabled = false
+
+[[operations]]
+include-path-regex = "/auth/passkeys/(authenticate|register)/options$"
+enabled = false
+
+[[operations]]
+include-path-regex = "/payout-batches/[^/]+/(pay|reference|clear-reference)$"
+enabled = false
+
+# Not fuzzed: account deletion (IAM-10) anonymises the role's seeded test user for good.
+[[operations]]
+include-operation-id = "authDeleteMe"
+enabled = false

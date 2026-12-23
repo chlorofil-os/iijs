@@ -1,0 +1,31 @@
+{
+  "id": "R-lo-kit-tp",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "private-car",
+    "policy_variant": "liability_only",
+    "inputs": {
+      "fuel": "non-ev",
+      "vehicle_age": 3,
+      "cc_band": 2,
+      "cng_lpg_kit": { "type": "inbuilt" }
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_third_party", "amount": "3221.00" },
+      { "code": "cng_third_party", "amount": "60.00" }
+    ],
+    "totals": {
+      "total_od": "0.00",
+      "total_tp": "3281.00",
+      "net_premium": "3281.00",
+      "gst.STD": "590.58",
+      "gst_total": "590.58",
+      "final_premium": "3871.58",
+      "section.tp": "3281.00"
+    }
+  }
+}

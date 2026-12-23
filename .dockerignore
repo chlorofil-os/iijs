@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+**/.env
+**/.dev-kek
+.git
+tmp
+dev-stack

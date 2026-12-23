@@ -1,0 +1,53 @@
+// CC-05 capability: gcv-four-wheeler (reference/calc-rules.md §3; doc 03 §2). A change here changes ENGINE_VERSION (CC-10).
+import type { Capability } from "../types.js";
+
+// `bio-fuel` is listed because the goods four-wheeler TP table has a bio-fuel column (doc 03 §2,
+// calc-rules §3); the doc 03 §3 example lists only `non-ev` and `ev` (confirm). The CNG/LPG kit is
+// offered for `non-ev` only (confirm: a bio-fuel vehicle with a kit is not covered by the specs).
+export const gcvFourWheeler: Capability & { cls: "gcv-four-wheeler" } = {
+  cls: "gcv-four-wheeler",
+  insuredValueBasis: "sum_insured",
+  zones: ["A", "B", "C"],
+  fuels: ["non-ev", "ev", "bio-fuel"],
+  ageSlabGroup: "commercial",
+  band: null,
+  subclass: { options: ["private", "public"] },
+  gvw: true,
+  miscdTypes: null,
+  variants: ["comprehensive", "liability_only"],
+  newTpTenureYears: 1,
+  features: {
+    ncb: true,
+    adjustment: true,
+    zero_dep: { addons: ["zero_dep", "engine_protector", "consumable", "rti", "towing_rsa", "ncb_protect", "ev_battery_protect"] },
+    voluntary_deductible: false,
+    accessories: { fuels: ["non-ev", "ev", "bio-fuel"] },
+    cng_kit: { fuels: ["non-ev"] },
+    imt23: true,
+    geo_extension: true,
+    cpa: true,
+    pillion_pa: false,
+    paid_driver: false,
+    ll_employees: { max: 5 },
+    passenger_cover: null,
+    gvw_surcharge: true,
+    miscd_imt: false,
+    bus_passenger_load: false,
+  },
+  steps: [
+    "od_rate",
+    "tp_rate",
+    "cng_kit",
+    "accessories",
+    "gvw_surcharge",
+    "imt23",
+    "ncb",
+    "commercial_discount",
+    "addons",
+    "tp_items",
+    "net_before_loading",
+    "loading",
+    "gst",
+    "final",
+  ],
+};

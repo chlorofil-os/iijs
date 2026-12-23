@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* WEB-01 host: the shell's outer container is `h-full`, so the page gives the mount element the
+   whole viewport; without this the shell shrinks to its content and the body shows below it. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}

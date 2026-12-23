@@ -1,0 +1,5 @@
+{
+  "apiBase": "/api/v1",
+  "contractBase": "/api/chlorofil",
+  "workspaces": true
+}

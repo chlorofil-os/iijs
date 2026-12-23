@@ -1,0 +1,39 @@
+{
+  "id": "R-two-sections-2w",
+  "as_of": "2026-12-14",
+  "rate_card": "RC-2025-09",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "two-wheeler",
+    "policy_variant": "comprehensive",
+    "inputs": {
+      "zone": "A",
+      "fuel": "non-ev",
+      "vehicle_age": 3,
+      "cc_band": 2,
+      "insured_value": "60000",
+      "ncb_pct": 20,
+      "cpa_amount": "375.00",
+      "pillion_pa": true
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_od", "amount": "1024.80" },
+      { "code": "ncb", "amount": "-204.96" },
+      { "code": "basic_third_party", "amount": "714.00" },
+      { "code": "cpa", "amount": "375.00" },
+      { "code": "pillion_personal_accident", "amount": "70.00" }
+    ],
+    "totals": {
+      "total_od": "819.84",
+      "total_tp": "1159.00",
+      "net_premium": "1978.84",
+      "gst.STD": "356.19",
+      "gst_total": "356.19",
+      "final_premium": "2335.03",
+      "section.od": "819.84",
+      "section.tp": "1159.00"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "G1",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "pcv-three-wheeler",
+    "policy_variant": "comprehensive",
+    "inputs": {
+      "zone": "C",
+      "fuel": "non-ev",
+      "vehicle_age": 2,
+      "subclass": "upto6",
+      "insured_value": "100000",
+      "ncb_pct": 25,
+      "imt23": true,
+      "passenger_cover": { "count": 3 },
+      "ll_employees": 1
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_od", "amount": "1260.00" },
+      { "code": "imt23", "amount": "189.00" },
+      { "code": "ncb", "amount": "-362.25" },
+      { "code": "basic_third_party", "amount": "2539.00" },
+      { "code": "passenger_cover", "amount": "3642.00" },
+      { "code": "legal_liability_employees", "amount": "50.00" }
+    ],
+    "totals": {
+      "total_od": "1086.75",
+      "total_tp": "6231.00",
+      "net_premium": "7317.75",
+      "gst.STD": "1317.20",
+      "gst_total": "1317.20",
+      "final_premium": "8634.95",
+      "section.od": "1086.75",
+      "section.tp": "6231.00"
+    }
+  }
+}

@@ -1,0 +1,3777 @@
+{
+ "_meta": {
+  "tariff_year": "2022-23",
+  "schema_version": "1.0.0",
+  "generated_by": "extraction script",
+  "target_tables": [
+   "tariff.bands",
+   "tariff.own_damage_rates",
+   "tariff.third_party_amounts",
+   "tariff.parameters",
+   "tariff.tax_rules"
+  ],
+  "conventions": [
+   "All numbers are decimal strings. rate_pct has 3 decimals, amount has 2, band bounds and param values 3.",
+   "powertrain '-' means the tariff does not split that cell by fuel (all OD rates, misc-d TP); the importer expands or resolves it per the engine lookup.",
+   "subclass '-' and band '-' mean not applicable. Misc-D subclass is the equipment type; the tractor-with-trailer TP is tractor plus trailer.",
+   "tenure_years is 1 where the tariff has no tenure dimension; 5 (two-wheeler) and 3 (private-car) are the bundled new-vehicle TP.",
+   "GVW band codes 0..4 follow the order of the five weight bands; seat codes upto6, 6to17, gt17 mean up to 6, 7 to 17, over 17 passengers (confirm boundary).",
+   "Band ranges are half-open [min, max); max null is open ended. Age is completed years, new = 0.",
+   "needs_review true marks a cell that fails a monotonicity, zone-order or fuel-order check, or is unconfirmed; see review_notes.",
+   "Rows with confirm true are decisions awaiting owner confirmation, not tariff facts."
+  ],
+  "counts": {
+   "bands": 67,
+   "od_rates": 165,
+   "tp_amounts": 115,
+   "parameters": 51,
+   "tax_rules": 3
+  }
+ },
+ "vehicle_classes": [
+  {
+   "code": "two-wheeler",
+   "label": "Two Wheeler"
+  },
+  {
+   "code": "two-wheeler-pcv",
+   "label": "Two Wheeler PCV"
+  },
+  {
+   "code": "private-car",
+   "label": "Private Car"
+  },
+  {
+   "code": "pcv-taxi",
+   "label": "PCV Taxi"
+  },
+  {
+   "code": "pcv-three-wheeler",
+   "label": "PCV Three Wheeler"
+  },
+  {
+   "code": "pcv-bus",
+   "label": "PCV Bus"
+  },
+  {
+   "code": "gcv-three-wheeler",
+   "label": "GCV Three Wheeler"
+  },
+  {
+   "code": "gcv-four-wheeler",
+   "label": "GCV Four Wheeler"
+  },
+  {
+   "code": "misc-d",
+   "label": "Misc-D"
+  }
+ ],
+ "bands": [
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "age",
+   "code": "5to10",
+   "min_value": "6.000",
+   "max_value": "11.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "age",
+   "code": "above10",
+   "min_value": "11.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "age",
+   "code": "5to10",
+   "min_value": "6.000",
+   "max_value": "11.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "age",
+   "code": "above10",
+   "min_value": "11.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "age",
+   "code": "5to10",
+   "min_value": "6.000",
+   "max_value": "11.000"
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "age",
+   "code": "above10",
+   "min_value": "11.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "age",
+   "code": "5to7",
+   "min_value": "6.000",
+   "max_value": "8.000"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "age",
+   "code": "above7",
+   "min_value": "8.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "age",
+   "code": "5to7",
+   "min_value": "6.000",
+   "max_value": "8.000"
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "age",
+   "code": "above7",
+   "min_value": "8.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "misc-d",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "kind": "age",
+   "code": "5to7",
+   "min_value": "6.000",
+   "max_value": "8.000"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "kind": "age",
+   "code": "above7",
+   "min_value": "8.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "kind": "age",
+   "code": "5to7",
+   "min_value": "6.000",
+   "max_value": "8.000"
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "kind": "age",
+   "code": "above7",
+   "min_value": "8.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "kind": "age",
+   "code": "5to7",
+   "min_value": "6.000",
+   "max_value": "8.000"
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "kind": "age",
+   "code": "above7",
+   "min_value": "8.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "age",
+   "code": "upto5",
+   "min_value": "0.000",
+   "max_value": "6.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "age",
+   "code": "5to7",
+   "min_value": "6.000",
+   "max_value": "8.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "age",
+   "code": "above7",
+   "min_value": "8.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "cc",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "75.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "cc",
+   "code": "2",
+   "min_value": "75.000",
+   "max_value": "150.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "cc",
+   "code": "3",
+   "min_value": "150.000",
+   "max_value": "350.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "cc",
+   "code": "4",
+   "min_value": "350.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "kw",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "3.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "kw",
+   "code": "2",
+   "min_value": "3.000",
+   "max_value": "7.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "kw",
+   "code": "3",
+   "min_value": "7.000",
+   "max_value": "16.000"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "kind": "kw",
+   "code": "4",
+   "min_value": "16.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "cc",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "75.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "cc",
+   "code": "2",
+   "min_value": "75.000",
+   "max_value": "150.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "cc",
+   "code": "3",
+   "min_value": "150.000",
+   "max_value": "350.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "cc",
+   "code": "4",
+   "min_value": "350.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "kw",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "3.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "kw",
+   "code": "2",
+   "min_value": "3.000",
+   "max_value": "7.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "kw",
+   "code": "3",
+   "min_value": "7.000",
+   "max_value": "16.000"
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "kind": "kw",
+   "code": "4",
+   "min_value": "16.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "cc",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "1000.000"
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "cc",
+   "code": "2",
+   "min_value": "1000.000",
+   "max_value": "1500.000"
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "cc",
+   "code": "3",
+   "min_value": "1500.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "kw",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "30.000"
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "kw",
+   "code": "2",
+   "min_value": "30.000",
+   "max_value": "65.000"
+  },
+  {
+   "vehicle_class": "private-car",
+   "kind": "kw",
+   "code": "3",
+   "min_value": "65.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "cc",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "1000.000"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "cc",
+   "code": "2",
+   "min_value": "1000.000",
+   "max_value": "1500.000"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "cc",
+   "code": "3",
+   "min_value": "1500.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "kw",
+   "code": "1",
+   "min_value": "0.000",
+   "max_value": "30.000"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "kw",
+   "code": "2",
+   "min_value": "30.000",
+   "max_value": "65.000"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "kind": "kw",
+   "code": "3",
+   "min_value": "65.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "gvw",
+   "code": "0",
+   "min_value": "0.000",
+   "max_value": "7501.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "gvw",
+   "code": "1",
+   "min_value": "7501.000",
+   "max_value": "12001.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "gvw",
+   "code": "2",
+   "min_value": "12001.000",
+   "max_value": "20001.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "gvw",
+   "code": "3",
+   "min_value": "20001.000",
+   "max_value": "40001.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "kind": "gvw",
+   "code": "4",
+   "min_value": "40001.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "kind": "seat",
+   "code": "upto6",
+   "min_value": "0.000",
+   "max_value": "7.000"
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "kind": "seat",
+   "code": "6to17",
+   "min_value": "7.000",
+   "max_value": "18.000"
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "kind": "seat",
+   "code": "gt17",
+   "min_value": "18.000",
+   "max_value": null
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "seat",
+   "code": "upto18",
+   "min_value": "0.000",
+   "max_value": "19.000",
+   "description": "bus OD passenger loading seat bands (OQ-10, calc-rules: up to 18 / 19-36 / 37-60 / over 60 declared passenger seats), whole seats [min, max); codes match od_passenger_load.<code>; added 2026-12-11, AP-04 (confirm)",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "seat",
+   "code": "19to36",
+   "min_value": "19.000",
+   "max_value": "37.000",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "seat",
+   "code": "37to60",
+   "min_value": "37.000",
+   "max_value": "61.000",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "kind": "seat",
+   "code": "over60",
+   "min_value": "61.000",
+   "max_value": null,
+   "confirm": true
+  }
+ ],
+ "od_rates": [
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "1.708",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "1.708",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "1.793",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "4",
+   "rate_pct": "1.879",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "1",
+   "rate_pct": "1.793",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "2",
+   "rate_pct": "1.793",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "3",
+   "rate_pct": "1.883",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "4",
+   "rate_pct": "1.973",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "1",
+   "rate_pct": "1.836",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "2",
+   "rate_pct": "1.836",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "3",
+   "rate_pct": "1.928",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "4",
+   "rate_pct": "2.020",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "1.676",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "1.676",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "1.760",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "4",
+   "rate_pct": "1.844",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "1",
+   "rate_pct": "1.760",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "2",
+   "rate_pct": "1.760",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "3",
+   "rate_pct": "1.848",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "4",
+   "rate_pct": "1.936",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "1",
+   "rate_pct": "1.802",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "2",
+   "rate_pct": "1.802",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "3",
+   "rate_pct": "1.892",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "4",
+   "rate_pct": "1.982",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "1.794",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "1.794",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "1.884",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "4",
+   "rate_pct": "1.973",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "1",
+   "rate_pct": "1.839",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "2",
+   "rate_pct": "1.839",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "3",
+   "rate_pct": "1.931",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "4",
+   "rate_pct": "2.023",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "1",
+   "rate_pct": "1.884",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "2",
+   "rate_pct": "1.884",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "3",
+   "rate_pct": "1.978",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "4",
+   "rate_pct": "2.072",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "1.743",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "1.743",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "1.830",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "4",
+   "rate_pct": "1.917",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "1",
+   "rate_pct": "1.787",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "2",
+   "rate_pct": "1.787",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "3",
+   "rate_pct": "1.876",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "4",
+   "rate_pct": "1.965",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "1",
+   "rate_pct": "1.830",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "2",
+   "rate_pct": "1.830",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "3",
+   "rate_pct": "1.922",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "4",
+   "rate_pct": "2.013",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.278",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.310",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.342",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.272",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.304",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.336",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.260",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.292",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "upto6",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.323",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.785",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.830",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.874",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.777",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.821",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.847",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.759",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.803",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "6to17",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.847",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.785",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.830",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.874",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.777",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.821",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.847",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.759",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.803",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "gt17",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.847",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.165",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.194",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.223",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.159",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.188",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.217",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.148",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.177",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.205",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.664",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.706",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.747",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.656",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.697",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.739",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.640",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.681",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.722",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.226",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.257",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.287",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.220",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.251",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.281",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.208",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.239",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "private",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.268",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.751",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.795",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.839",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.743",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.787",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.830",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.726",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.770",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "public",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.812",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.208",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.238",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.268",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.220",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.251",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.281",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.208",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.239",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "misc-d",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.268",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.680",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.722",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.764",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.672",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.714",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.756",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "-",
+   "rate_pct": "1.656",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "-",
+   "rate_pct": "1.697",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "zone": "C",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "-",
+   "rate_pct": "1.739",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "3.284",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "3.448",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "3.612",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "1",
+   "rate_pct": "3.666",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "2",
+   "rate_pct": "3.534",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "3",
+   "rate_pct": "3.703",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "1",
+   "rate_pct": "3.448",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "2",
+   "rate_pct": "3.620",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "3",
+   "rate_pct": "3.793",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "3.191",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "3.351",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "3.510",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "1",
+   "rate_pct": "3.271",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "2",
+   "rate_pct": "3.345",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to7",
+   "band": "3",
+   "rate_pct": "3.598",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "1",
+   "rate_pct": "3.351",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "2",
+   "rate_pct": "3.519",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above7",
+   "band": "3",
+   "rate_pct": "3.686",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "3.127",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "3.280",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "3.440",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "1",
+   "rate_pct": "3.280",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "2",
+   "rate_pct": "3.450",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "3",
+   "rate_pct": "3.610",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "1",
+   "rate_pct": "3.360",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "2",
+   "rate_pct": "3.530",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "A",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "3",
+   "rate_pct": "3.700",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "1",
+   "rate_pct": "3.039",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "2",
+   "rate_pct": "3.191",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "upto5",
+   "band": "3",
+   "rate_pct": "3.343",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "1",
+   "rate_pct": "3.191",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "2",
+   "rate_pct": "3.351",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "5to10",
+   "band": "3",
+   "rate_pct": "3.510",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "1",
+   "rate_pct": "3.267",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "2",
+   "rate_pct": "3.430",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "zone": "B",
+   "powertrain": "-",
+   "subclass": "-",
+   "age_slab": "above10",
+   "band": "3",
+   "rate_pct": "3.594",
+   "needs_review": false
+  }
+ ],
+ "tp_amounts": [
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "457.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "607.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "1161.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "2383.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 5,
+   "amount": "2466.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 5,
+   "amount": "3273.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 5,
+   "amount": "6260.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 5,
+   "amount": "12849.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "538.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "714.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "1366.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "2804.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 5,
+   "amount": "2901.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 5,
+   "amount": "3851.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 5,
+   "amount": "7365.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 5,
+   "amount": "15117.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "732.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "732.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "732.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "1916.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "493.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "493.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "493.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "493.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "861.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "861.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "861.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "2254.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "580.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "580.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "580.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "two-wheeler-pcv",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "580.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "upto6",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "2539.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "upto6",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "1648.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "6to17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "6913.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "6to17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "5749.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "gt17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "6913.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "gt17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "5749.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "upto6",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "1214.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "upto6",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "1379.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "6to17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "789.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "6to17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "1147.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "gt17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "789.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "gt17",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "1147.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "private",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "3211.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "private",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "3922.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "3139.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "4492.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "private",
+   "band": "0",
+   "tenure_years": 1,
+   "amount": "7233.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "private",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "14749.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "private",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "9324.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "private",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "14982.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "private",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "21282.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "private",
+   "band": "0",
+   "tenure_years": 1,
+   "amount": "8510.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "private",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "17352.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "private",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "10969.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "private",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "17626.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "private",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "25038.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "private",
+   "band": "0",
+   "tenure_years": 1,
+   "amount": "8510.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "private",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "17352.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "private",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "10969.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "private",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "17626.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "private",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "25038.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "0",
+   "tenure_years": 1,
+   "amount": "13642.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "23108.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "30016.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "37357.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "37606.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "public",
+   "band": "0",
+   "tenure_years": 1,
+   "amount": "16049.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "public",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "27186.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "public",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "35313.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "public",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "43950.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "bio_fuel",
+   "subclass": "public",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "44242.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "0",
+   "tenure_years": 1,
+   "amount": "16049.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "27186.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "35313.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "43950.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "4",
+   "tenure_years": 1,
+   "amount": "44242.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "component": "basic",
+   "powertrain": "-",
+   "subclass": "tractor",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "7267.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "component": "basic",
+   "powertrain": "-",
+   "subclass": "trailer",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "2485.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "component": "basic",
+   "powertrain": "-",
+   "subclass": "hearse",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "1550.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "component": "basic",
+   "powertrain": "-",
+   "subclass": "ambulance",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "7267.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "misc-d",
+   "component": "basic",
+   "powertrain": "-",
+   "subclass": "construction_equipment",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "7267.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "14343.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "school",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "11670.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "14343.00",
+   "needs_review": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "school",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "13729.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "public",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "877.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "school",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "839.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "public",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "877.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "school",
+   "band": "-",
+   "tenure_years": 1,
+   "amount": "713.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "6040.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "7940.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "10523.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "5134.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "6749.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "8945.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "1162.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "978.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "per_passenger",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "1117.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "988.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "831.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "component": "per_passenger",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "949.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "1780.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "2904.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "6712.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 3,
+   "amount": "5543.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 3,
+   "amount": "9044.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 3,
+   "amount": "20907.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 1,
+   "amount": "2072.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 1,
+   "amount": "3221.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 1,
+   "amount": "7890.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "1",
+   "tenure_years": 3,
+   "amount": "6521.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "2",
+   "tenure_years": 3,
+   "amount": "10640.00",
+   "needs_review": false
+  },
+  {
+   "vehicle_class": "private-car",
+   "component": "basic",
+   "powertrain": "non_ev",
+   "subclass": "-",
+   "band": "3",
+   "tenure_years": 3,
+   "amount": "24596.00",
+   "needs_review": false
+  }
+ ],
+ "parameters": [
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.pct.500",
+   "value": "5.000",
+   "unit": "percent",
+   "description": "voluntary deductible discount = min(basic_od * tier_pct / 100, cap); tier_pct = vd.pct.<deductible>; cap = vd.cap.<tier_pct>; a deductible of 0 or not listed gives 0; applies to two-wheeler comprehensive; the discount is a negative OD line"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.pct.750",
+   "value": "10.000",
+   "unit": "percent"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.pct.1000",
+   "value": "15.000",
+   "unit": "percent"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.pct.1500",
+   "value": "20.000",
+   "unit": "percent"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.pct.3000",
+   "value": "25.000",
+   "unit": "percent"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.cap.5",
+   "value": "50.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.cap.10",
+   "value": "75.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.cap.15",
+   "value": "125.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.cap.20",
+   "value": "200.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "vd.cap.25",
+   "value": "250.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "accessories_pct",
+   "value": "4.000",
+   "unit": "percent",
+   "description": "accessories value x pct, OD line before NCB"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "cng_tp",
+   "value": "60.000",
+   "unit": "rupees",
+   "description": "CNG/LPG kit TP line, inbuilt or external kit"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "cng_od_pct",
+   "value": "4.000",
+   "unit": "percent",
+   "description": "external kit value x pct, OD line before NCB, comprehensive only"
+  },
+  {
+   "vehicle_class": "two-wheeler",
+   "key": "pillion_pa",
+   "value": "70.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ll_per_employee",
+   "value": "50.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "key": "ll_employees_max",
+   "value": "2.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "key": "ll_employees_max",
+   "value": "5.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "pcv-three-wheeler",
+   "key": "ll_employees_max",
+   "value": "5.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "key": "ll_employees_max",
+   "value": "5.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "key": "ll_employees_max",
+   "value": "5.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "private-car",
+   "key": "ll_employees_max",
+   "value": "1.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "pcv-taxi",
+   "key": "ll_employees_max",
+   "value": "1.000",
+   "unit": "count"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "geo_extension_comprehensive",
+   "value": "500.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "geo_extension_liability",
+   "value": "100.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "paid_driver",
+   "value": "50.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "*",
+   "key": "imt23_pct",
+   "value": "15.000",
+   "unit": "percent",
+   "description": "applied to basic OD only (decision, confirm)",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "misc-d",
+   "key": "imt34_pct",
+   "value": "25.000",
+   "unit": "percent"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "key": "imt44_pct",
+   "value": "25.000",
+   "unit": "percent"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "key": "imt47_pct",
+   "value": "0.500",
+   "unit": "percent",
+   "description": "construction equipment, x insured value, OD line before NCB"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "key": "imt46_hearse",
+   "value": "115.000",
+   "unit": "rupees",
+   "description": "per passenger, TP line"
+  },
+  {
+   "vehicle_class": "misc-d",
+   "key": "imt46_ambulance",
+   "value": "60.000",
+   "unit": "rupees",
+   "description": "per passenger, TP line"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "key": "gvw_surcharge_above_kg",
+   "value": "12000.000",
+   "unit": "kg"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "key": "gvw_surcharge_per_100kg",
+   "value": "27.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "private-car",
+   "key": "pa_per_passenger.100000",
+   "value": "50.000",
+   "unit": "rupees",
+   "description": "passenger personal-accident cover, per passenger, by cover amount"
+  },
+  {
+   "vehicle_class": "private-car",
+   "key": "pa_per_passenger.200000",
+   "value": "100.000",
+   "unit": "rupees"
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "key": "od_passenger_load.upto18",
+   "value": "350.000",
+   "unit": "rupees",
+   "description": "bus OD loading by seating capacity; restored by decision (confirm)",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "key": "od_passenger_load.19to36",
+   "value": "450.000",
+   "unit": "rupees",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "key": "od_passenger_load.37to60",
+   "value": "550.000",
+   "unit": "rupees",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "pcv-bus",
+   "key": "od_passenger_load.over60",
+   "value": "680.000",
+   "unit": "rupees",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "cng_inbuilt_own_damage_percent",
+   "value": "5.000",
+   "unit": "percent",
+   "description": "inbuilt CNG/LPG kit whose value is not separately known: basic OD x pct, OD line before NCB, comprehensive / OD only (doc 03 step 5, calc-rules: tariff IMT 25, OQ-13; M-7); added 2026-12-11, AP-04 (confirm)",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ncb_options.0",
+   "value": "0.000",
+   "unit": "percent",
+   "description": "NCB option list, one row per slab: the engine reads the <percent> suffix of ncb_options.<percent> (CC-10 option lists, CC-11 option_lists); value = the slab. Slabs 0/20/25/35/45/50 per OQ-08, no 65 (M-7); added 2026-12-11, AP-04 (confirm)",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ncb_options.20",
+   "value": "20.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ncb_options.25",
+   "value": "25.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ncb_options.35",
+   "value": "35.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ncb_options.45",
+   "value": "45.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "ncb_options.50",
+   "value": "50.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "loading_options.0",
+   "value": "0.000",
+   "unit": "percent",
+   "description": "loading option list, one row per tier: the engine reads the <percent> suffix of loading_options.<percent>; tiers 0/10/15/20/25 per doc 03 step 15 and option_lists.loading_pct; added 2026-12-11, AP-04 (confirm)",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "loading_options.10",
+   "value": "10.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "loading_options.15",
+   "value": "15.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "loading_options.20",
+   "value": "20.000",
+   "unit": "percent",
+   "confirm": true
+  },
+  {
+   "vehicle_class": "*",
+   "key": "loading_options.25",
+   "value": "25.000",
+   "unit": "percent",
+   "confirm": true
+  }
+ ],
+ "option_lists": {
+  "ncb_pct": [
+   "0",
+   "20",
+   "25",
+   "35",
+   "45",
+   "50"
+  ],
+  "loading_pct": [
+   "0",
+   "10",
+   "15",
+   "20",
+   "25"
+  ],
+  "voluntary_deductible": [
+   "0",
+   "500",
+   "750",
+   "1000",
+   "1500",
+   "3000"
+  ],
+  "private_car_pa_cover_amount": [
+   "100000",
+   "200000"
+  ],
+  "discount_pct_range": {
+   "min": "0",
+   "max": "100"
+  }
+ },
+ "tax_rules": [
+  {
+   "vehicle_class": "*",
+   "line_code": "*",
+   "group_code": "STD",
+   "rate_pct": "18.000"
+  },
+  {
+   "vehicle_class": "gcv-three-wheeler",
+   "line_code": "basic_tp",
+   "group_code": "GOODS_TP",
+   "rate_pct": "12.000"
+  },
+  {
+   "vehicle_class": "gcv-four-wheeler",
+   "line_code": "basic_tp",
+   "group_code": "GOODS_TP",
+   "rate_pct": "12.000"
+  }
+ ],
+ "review_notes": [
+  {
+   "table": "od_rates",
+   "cells": 3,
+   "reason": "pcv-taxi zone A, 5to7 slab: rates exceed the next slab and are not increasing with band (suspected keying error)"
+  },
+  {
+   "table": "od_rates",
+   "cells": 1,
+   "reason": "pcv-taxi zone B, 5to7, band 2 is below the upto5 rate of the same band (rate must not fall with age)"
+  },
+  {
+   "table": "od_rates",
+   "cells": 6,
+   "reason": "misc-d zones B and C: zone B exceeds zone A (expected A >= B >= C). Candidate replacement values to verify against the published tariff: B 1.202/1.232/1.262, C 1.190/1.220/1.250 (upto5/5to7/above7)"
+  },
+  {
+   "table": "od_rates",
+   "cells": 2,
+   "reason": "pcv-three-wheeler 6to17 and gt17 are identical in every cell, and zone B above7 equals zone C above7 (the progression suggests a higher zone B value)"
+  },
+  {
+   "table": "tp_amounts",
+   "cells": 6,
+   "reason": "gcv-four-wheeler private: weight band 1 amount exceeds band 2 (TP must not fall as weight rises)"
+  },
+  {
+   "table": "tp_amounts",
+   "cells": 2,
+   "reason": "pcv-bus public basic TP: rate unconfirmed, identical for ev and non_ev"
+  },
+  {
+   "table": "tp_amounts",
+   "cells": 6,
+   "reason": "pcv-three-wheeler per-passenger: ev amount exceeds non_ev (expected ev <= non_ev)"
+  }
+ ]
+}

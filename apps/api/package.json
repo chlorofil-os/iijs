@@ -1,0 +1,46 @@
+{
+  "name": "@calc-v2/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed.mjs",
+    "db:check-tariff": "node scripts/check-tariff.mjs",
+    "db:check-comments": "node scripts/check-comments.mjs",
+    "db:types": "node scripts/gen-types.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "kysely-codegen": "^0.20.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/client-sesv2": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
+    "@fastify/compress": "^8.1.0",
+    "@fastify/cors": "^11.1.0",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/swagger": "^9.5.0",
+    "@opentelemetry/api": "^1.9.0",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.6.0",
+    "kysely": "^0.29.7",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.41.0",
+    "playwright-core": "^1.66.0",
+    "qrcode": "^1.5.4",
+    "zod": "^4.0.0"
+  }
+}

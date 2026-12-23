@@ -1,0 +1,29 @@
+{
+  "id": "R-new-taxi-tp",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "pcv-taxi",
+    "policy_variant": "liability_only",
+    "inputs": {
+      "fuel": "non-ev",
+      "vehicle_age": "new",
+      "cc_band": 1
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_third_party", "amount": "6040.00" }
+    ],
+    "totals": {
+      "total_od": "0.00",
+      "total_tp": "6040.00",
+      "net_premium": "6040.00",
+      "gst.STD": "1087.20",
+      "gst_total": "1087.20",
+      "final_premium": "7127.20",
+      "section.tp": "6040.00"
+    }
+  }
+}

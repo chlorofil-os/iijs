@@ -1,0 +1,33 @@
+{
+  "id": "R-age-6",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "private-car",
+    "policy_variant": "comprehensive",
+    "inputs": {
+      "zone": "A",
+      "fuel": "non-ev",
+      "vehicle_age": 6,
+      "cc_band": 2,
+      "insured_value": "500000"
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_od", "amount": "17250.00" },
+      { "code": "basic_third_party", "amount": "3221.00" }
+    ],
+    "totals": {
+      "total_od": "17250.00",
+      "total_tp": "3221.00",
+      "net_premium": "20471.00",
+      "gst.STD": "3684.78",
+      "gst_total": "3684.78",
+      "final_premium": "24155.78",
+      "section.od": "17250.00",
+      "section.tp": "3221.00"
+    }
+  }
+}

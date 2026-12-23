@@ -1,0 +1,13 @@
+{
+  "_note": "Maker and checker identities that the tariff import needs: tariff.cards requires created_by and a different approved_by, both FK to iam.users. Disabled users with no roles and no credentials; they cannot sign in. Names and addresses are mechanical placeholders (needs input if the owner wants named approvers).",
+  "users": [
+    {
+      "name": "Tariff seed importer",
+      "email": "tariff-seed-importer@seed.invalid"
+    },
+    {
+      "name": "Tariff seed approver",
+      "email": "tariff-seed-approver@seed.invalid"
+    }
+  ]
+}

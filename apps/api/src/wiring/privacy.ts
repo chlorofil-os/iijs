@@ -1,0 +1,28 @@
+// AP-00 wiring: the IAM-10 ports (doc 14 §6). Every module that holds PII of a user registers its `Anonymiser`
+// (PRT-01, PRT-02, POL-01, QUO-02) and every module that holds data of a user its `DataExporter` (PRT-01, POL-01,
+// QUO-02, COM-06) on the privacy unit AP-00 built in `buildIam`. Called in both process roles, before `start()`.
+import type { DataExporter, Privacy } from "../iam/privacy/index.js";
+import { kycAnonymiser } from "../partners/kyc/index.js";
+import { partnerAnonymiser, partnerExporter } from "../partners/partners/index.js";
+import type { Partners } from "../partners/partners/index.js";
+import type { Database } from "../platform/db/index.js";
+import { policyholderAnonymiser, policyholderExporter } from "../policies/policyholders/index.js";
+import { quoteAnonymiser, quoteExporter } from "../quotes/quotes/index.js";
+
+export interface PrivacyPorts {
+  db: Database;
+  partners: Pick<Partners, "findByUser">;
+  /** COM-06, built by `buildCommission`. */
+  statementExporter: DataExporter;
+}
+
+export function registerPrivacyPorts(privacy: Pick<Privacy, "registerAnonymiser" | "registerDataExporter">, { db, partners, statementExporter }: PrivacyPorts): void {
+  privacy.registerAnonymiser(partnerAnonymiser(partners));
+  privacy.registerAnonymiser(kycAnonymiser(partners));
+  privacy.registerAnonymiser(policyholderAnonymiser(partners));
+  privacy.registerAnonymiser(quoteAnonymiser());
+  privacy.registerDataExporter(partnerExporter(db, partners));
+  privacy.registerDataExporter(policyholderExporter(db, partners));
+  privacy.registerDataExporter(quoteExporter(db));
+  privacy.registerDataExporter(statementExporter);
+}

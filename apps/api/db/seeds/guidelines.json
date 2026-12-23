@@ -1,0 +1,77 @@
+{
+  "_note": "Regulatory guideline cards (doc 03 section 7A, doc 09 section 2, OQ-01, M-6), loaded by seed.mjs as published guidelines in this order. Column names are those of tariff.guideline_override_rules and tariff.guideline_disclosure_rules. Disclosure lookup order (CC-04): (class, line), (class, '*'), ('*', line), ('*', '*'). Line codes are the CC-08 catalogue (calc-core result/line-codes.ts).",
+  "guidelines": [
+    {
+      "guideline_code": "IRDAI-BASE-2022",
+      "valid_from": "2022-06-01",
+      "valid_to": "2026-12-15",
+      "source_reference": "specs/03-lld-calc-engine.md#7a",
+      "_note": "Two sections for every class: the liability lines are listed one by one under B. Liability and every other line (all OD lines, NCB, discount, add-ons, loading, round off) falls to the ('*','*') row, A. Own Damage. Fixed 2026-12-11 (AP-04): before, only basic_od mapped to od and the default was tp, so NCB, add-ons and other OD lines landed in B. Liability. (confirm) loading and round off are shown under A. Own Damage.",
+      "override_rules": "base",
+      "disclosure_rules": [
+        { "vehicle_class_code": "*", "premium_line_code": "*", "disclosure_section_code": "od", "disclosure_section_label": "A. Own Damage", "sort_order": 1, "is_mandatory": false, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "basic_third_party", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "cng_third_party", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "imt46", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "imt34", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "imt44", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "cpa", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "pillion_personal_accident", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "passenger_cover", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "legal_liability_employees", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "paid_driver", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "geo_extension", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false }
+      ]
+    },
+    {
+      "guideline_code": "IRDAI-2026-4LAYER",
+      "valid_from": "2026-12-15",
+      "valid_to": null,
+      "source_reference": "IRDAI/CIR/MOT/10/2026",
+      "_note": "Four-layer sections only for two-wheeler and private-car (the classes circular IRDAI/CIR/MOT/10/2026 covers); every other class keeps the two-section rows of IRDAI-BASE-2022 under '*'. Fixed 2026-12-11 (AP-04, M-6): before, the four-layer rows used class '*' and applied to every class. (confirm) cng_third_party and geo_extension are placed in Section I and paid_driver in Section II; the circular's own line list is to be checked by the owner.",
+      "override_rules": "base",
+      "disclosure_rules": [
+        { "vehicle_class_code": "*", "premium_line_code": "*", "disclosure_section_code": "od", "disclosure_section_label": "A. Own Damage", "sort_order": 1, "is_mandatory": false, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "basic_third_party", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "cng_third_party", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "imt46", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "imt34", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "imt44", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "cpa", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "pillion_personal_accident", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "passenger_cover", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "legal_liability_employees", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "paid_driver", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "*", "premium_line_code": "geo_extension", "disclosure_section_code": "tp", "disclosure_section_label": "B. Liability", "sort_order": 2, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "basic_third_party", "disclosure_section_code": "section_1_tp", "disclosure_section_label": "Section I: Third-Party Liability", "sort_order": 1, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "cng_third_party", "disclosure_section_code": "section_1_tp", "disclosure_section_label": "Section I: Third-Party Liability", "sort_order": 1, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "geo_extension", "disclosure_section_code": "section_1_tp", "disclosure_section_label": "Section I: Third-Party Liability", "sort_order": 1, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "pillion_personal_accident", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "passenger_cover", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "legal_liability_employees", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "paid_driver", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "cpa", "disclosure_section_code": "section_3_pa", "disclosure_section_label": "Section III: Personal Accident", "sort_order": 3, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "two-wheeler", "premium_line_code": "*", "disclosure_section_code": "section_4_od", "disclosure_section_label": "Section IV: Own Damage", "sort_order": 4, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "private-car", "premium_line_code": "basic_third_party", "disclosure_section_code": "section_1_tp", "disclosure_section_label": "Section I: Third-Party Liability", "sort_order": 1, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "private-car", "premium_line_code": "cng_third_party", "disclosure_section_code": "section_1_tp", "disclosure_section_label": "Section I: Third-Party Liability", "sort_order": 1, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "private-car", "premium_line_code": "geo_extension", "disclosure_section_code": "section_1_tp", "disclosure_section_label": "Section I: Third-Party Liability", "sort_order": 1, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "private-car", "premium_line_code": "pillion_personal_accident", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "private-car", "premium_line_code": "passenger_cover", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "private-car", "premium_line_code": "legal_liability_employees", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "private-car", "premium_line_code": "paid_driver", "disclosure_section_code": "section_2_occupant_ll", "disclosure_section_label": "Section II: Legal Liability to Occupants / Pillion", "sort_order": 2, "is_mandatory": false, "is_option_form_required": true },
+        { "vehicle_class_code": "private-car", "premium_line_code": "cpa", "disclosure_section_code": "section_3_pa", "disclosure_section_label": "Section III: Personal Accident", "sort_order": 3, "is_mandatory": true, "is_option_form_required": false },
+        { "vehicle_class_code": "private-car", "premium_line_code": "*", "disclosure_section_code": "section_4_od", "disclosure_section_label": "Section IV: Own Damage", "sort_order": 4, "is_mandatory": false, "is_option_form_required": true }
+      ]
+    }
+  ],
+  "override_rules": {
+    "base": [
+      { "vehicle_class_code": "*", "target_kind": "third_party_amount", "target_key": "*", "mutability": "locked", "min_value": null, "max_value": null, "rule_note": "Statutory third-party rates are locked." },
+      { "vehicle_class_code": "*", "target_kind": "tax_rule", "target_key": "*", "mutability": "locked", "min_value": null, "max_value": null, "rule_note": "GST tax rules are statutory and locked." },
+      { "vehicle_class_code": "*", "target_kind": "parameter", "target_key": "cpa_amount", "mutability": "locked", "min_value": null, "max_value": null, "rule_note": "Statutory owner-driver CPA floor is locked." },
+      { "vehicle_class_code": "*", "target_kind": "own_damage_rate", "target_key": "*", "mutability": "bounded", "min_value": "0.000", "max_value": "100.000", "rule_note": "Insurers may set OD rates within [0, 100]." },
+      { "vehicle_class_code": "*", "target_kind": "od_discount_percent", "target_key": "*", "mutability": "bounded", "min_value": "0.000", "max_value": "100.000", "rule_note": "Insurers may offer OD discounts within [0, 100]." },
+      { "vehicle_class_code": "*", "target_kind": "parameter", "target_key": "*", "mutability": "overridable", "min_value": null, "max_value": null, "rule_note": "Market-driven add-on/loading parameters are overridable." }
+    ]
+  }
+}

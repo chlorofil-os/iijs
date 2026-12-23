@@ -1,0 +1,31 @@
+{
+  "id": "R-new-2w-pcv-tp",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "two-wheeler-pcv",
+    "policy_variant": "liability_only",
+    "inputs": {
+      "fuel": "non-ev",
+      "vehicle_age": "new",
+      "cc_band": 1,
+      "passenger_cover": { "required": true }
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_third_party", "amount": "861.00" },
+      { "code": "passenger_cover", "amount": "580.00" }
+    ],
+    "totals": {
+      "total_od": "0.00",
+      "total_tp": "1441.00",
+      "net_premium": "1441.00",
+      "gst.STD": "259.38",
+      "gst_total": "259.38",
+      "final_premium": "1700.38",
+      "section.tp": "1441.00"
+    }
+  }
+}

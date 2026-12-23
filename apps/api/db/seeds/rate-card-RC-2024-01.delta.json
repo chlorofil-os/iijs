@@ -1,0 +1,14 @@
+{
+  "_note": "RC-2024-01 = RC-2022-23 + this delta (doc 09 section 2, M-5). MoRTH amendment G.S.R. 32(E), in force 2024-01-05: passenger three-wheeler up to 6 passengers basic TP 2,539 -> 2,371 and per passenger 1,214 -> 1,134; e-rickshaw basic 1,648 -> 1,539 and per passenger 789 -> 737 (specs/reference/tariff-verification.md section 2). (confirm) One secondary source only: the tariff owner confirms against the gazette (doc 09 section 3); the per-passenger cells keep is_review_required as in the base card. Keys and codes are the extraction format of the tariff seed file. golden vector G1b (doc 10 / specs/15) expects 8,153.51 with these amounts.",
+  "rate_card_code": "RC-2024-01",
+  "base": "RC-2022-23",
+  "source_reference": "MoRTH G.S.R. 32(E) (in force 2024-01-05)",
+  "set": {
+    "tp_amounts": [
+      { "vehicle_class": "pcv-three-wheeler", "component": "basic", "powertrain": "non_ev", "subclass": "upto6", "band": "-", "tenure_years": 1, "amount": "2371.00", "needs_review": false },
+      { "vehicle_class": "pcv-three-wheeler", "component": "per_passenger", "powertrain": "non_ev", "subclass": "upto6", "band": "-", "tenure_years": 1, "amount": "1134.00", "needs_review": true },
+      { "vehicle_class": "pcv-three-wheeler", "component": "basic", "powertrain": "ev", "subclass": "upto6", "band": "-", "tenure_years": 1, "amount": "1539.00", "needs_review": false },
+      { "vehicle_class": "pcv-three-wheeler", "component": "per_passenger", "powertrain": "ev", "subclass": "upto6", "band": "-", "tenure_years": 1, "amount": "737.00", "needs_review": true }
+    ]
+  }
+}

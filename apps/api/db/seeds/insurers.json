@@ -1,0 +1,301 @@
+{
+  "_note": "Source: specs/reference/reference-lists.md section 11 (updated 2026-12-10 per OQ-26). A renamed insurer keeps its slug and takes the new name. Motor calculator insurers serve motor; standalone health insurers serve health; specialized non-life (AIC, ECGC) serve non_motor. Merged/rebranded legacy entities keep their slug with is_active = false for historical references; admins manage insurers via the Admin Insurers UI.",
+  "insurers": [
+    {
+      "slug": "acko-general",
+      "name": "Acko General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "bajaj-allianz-general",
+      "name": "Bajaj General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "bharti-axa-general",
+      "name": "Bharti AXA General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": false
+    },
+    {
+      "slug": "cholamandalam-ms-general",
+      "name": "Cholamandalam MS General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "edelweiss-general",
+      "name": "Zuno General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "future-generali-india",
+      "name": "Generali Central",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "go-digit-general",
+      "name": "Go Digit General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "hdfc-ergo-general",
+      "name": "HDFC ERGO General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "icici-lombard-general",
+      "name": "ICICI Lombard General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "iffco-tokio-general",
+      "name": "IFFCO Tokio General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "kotak-mahindra-general",
+      "name": "Zurich Kotak General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "liberty-general",
+      "name": "Liberty General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "magma-hdi-general",
+      "name": "Magma General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "navi-general",
+      "name": "Navi General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "national-insurance",
+      "name": "National Insurance",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "raheja-qbe-general",
+      "name": "Raheja QBE General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "reliance-general",
+      "name": "IndusInd General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "royal-sundaram-general",
+      "name": "Royal Sundaram General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "sbi-general",
+      "name": "SBI General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "shriram-general",
+      "name": "Shriram General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "tata-aig-general",
+      "name": "Tata AIG General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "new-india-assurance",
+      "name": "New India Assurance",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "oriental-insurance",
+      "name": "Oriental Insurance",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "united-india-insurance",
+      "name": "United India Insurance",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "universal-sompo-general",
+      "name": "Universal Sompo General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "aditya-birla-health",
+      "name": "Aditya Birla Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "apollo-munich-health",
+      "name": "Apollo Munich Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": false
+    },
+    {
+      "slug": "cigna-ttk",
+      "name": "ManipalCigna Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "max-bupa-health",
+      "name": "Niva Bupa Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "reliance-health",
+      "name": "Reliance Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": false
+    },
+    {
+      "slug": "religare-health",
+      "name": "Care Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "star-health-and-allied",
+      "name": "Star Health and Allied",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "agriculture-insurance-company-of-india",
+      "name": "Agriculture Insurance Company of India",
+      "lines_of_business": [
+        "non_motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "dhfl-general",
+      "name": "DHFL General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": false
+    },
+    {
+      "slug": "ecgc",
+      "name": "ECGC",
+      "lines_of_business": [
+        "non_motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "kiwi-general",
+      "name": "Kiwi General",
+      "lines_of_business": [
+        "motor"
+      ],
+      "is_active": true
+    },
+    {
+      "slug": "prudential-hcl-health",
+      "name": "Prudential HCL Health",
+      "lines_of_business": [
+        "health"
+      ],
+      "is_active": true
+    }
+  ]
+}

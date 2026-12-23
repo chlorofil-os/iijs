@@ -1,0 +1,38 @@
+{
+  "id": "G3",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "gcv-four-wheeler",
+    "policy_variant": "comprehensive",
+    "inputs": {
+      "zone": "B",
+      "fuel": "non-ev",
+      "vehicle_age": 2,
+      "subclass": "private",
+      "gvw_kg": 15000,
+      "insured_value": "800000",
+      "ncb_pct": 20
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_od", "amount": "9760.00" },
+      { "code": "gvw_surcharge", "amount": "810.00" },
+      { "code": "ncb", "amount": "-2114.00" },
+      { "code": "basic_third_party", "amount": "10969.00" }
+    ],
+    "totals": {
+      "total_od": "8456.00",
+      "total_tp": "10969.00",
+      "net_premium": "19425.00",
+      "gst.GOODS_TP": "1316.28",
+      "gst.STD": "1522.08",
+      "gst_total": "2838.36",
+      "final_premium": "22263.36",
+      "section.od": "8456.00",
+      "section.tp": "10969.00"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "R-bus-passenger-load",
+  "as_of": "2023-06-01",
+  "rate_card": "RC-2022-23",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "pcv-bus",
+    "policy_variant": "comprehensive",
+    "inputs": {
+      "zone": "A",
+      "fuel": "non-ev",
+      "vehicle_age": 2,
+      "subclass": "school",
+      "insured_value": "1000000",
+      "passenger_cover": { "count": 20 }
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_od", "amount": "16800.00" },
+      { "code": "bus_passenger_load", "amount": "450.00" },
+      { "code": "basic_third_party", "amount": "13729.00" },
+      { "code": "passenger_cover", "amount": "16780.00" }
+    ],
+    "totals": {
+      "total_od": "17250.00",
+      "total_tp": "30509.00",
+      "net_premium": "47759.00",
+      "gst.STD": "8596.62",
+      "gst_total": "8596.62",
+      "final_premium": "56355.62",
+      "section.od": "17250.00",
+      "section.tp": "30509.00"
+    }
+  }
+}

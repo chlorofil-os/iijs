@@ -1,0 +1,22 @@
+{
+  "name": "@calc-v2/domain-types",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "gen": "node scripts/generate.mjs",
+    "drift": "node scripts/generate.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "check": "node scripts/generate.mjs --check && tsc --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.9.1",
+    "typescript": "^5.6.0"
+  }
+}

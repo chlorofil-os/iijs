@@ -1,0 +1,12 @@
+{
+  "_note": "RC-2025-09 = RC-2024-01 + this delta (doc 09 section 2, M-5). GST on third-party insurance of goods carriages 12% -> 5% from 2025-09-22 (56th GST Council, Notification 15/2025-Central Tax (Rate); OQ-03; specs/reference/tariff-verification.md section 2). (confirm) CA sign-off before launch (OQ-03). A GST change is a new card because tax_rules rows belong to the card (specs/17 TAR-01).",
+  "rate_card_code": "RC-2025-09",
+  "base": "RC-2024-01",
+  "source_reference": "56th GST Council, Notification 15/2025-Central Tax (Rate) (in force 2025-09-22)",
+  "set": {
+    "tax_rules": [
+      { "vehicle_class": "gcv-three-wheeler", "line_code": "basic_tp", "group_code": "GOODS_TP", "rate_pct": "5.000" },
+      { "vehicle_class": "gcv-four-wheeler", "line_code": "basic_tp", "group_code": "GOODS_TP", "rate_pct": "5.000" }
+    ]
+  }
+}

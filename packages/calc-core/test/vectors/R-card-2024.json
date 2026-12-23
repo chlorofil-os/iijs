@@ -1,0 +1,35 @@
+{
+  "id": "R-card-2024",
+  "as_of": "2024-06-01",
+  "rate_card": "RC-2024-01",
+  "rounding": "LINE_HALF_UP",
+  "request": {
+    "vehicle_class": "private-car",
+    "policy_variant": "comprehensive",
+    "inputs": {
+      "zone": "A",
+      "fuel": "non-ev",
+      "vehicle_age": 3,
+      "cc_band": 2,
+      "insured_value": "500000",
+      "ncb_pct": 25
+    }
+  },
+  "expected": {
+    "lines": [
+      { "code": "basic_od", "amount": "16400.00" },
+      { "code": "ncb", "amount": "-4100.00" },
+      { "code": "basic_third_party", "amount": "3221.00" }
+    ],
+    "totals": {
+      "total_od": "12300.00",
+      "total_tp": "3221.00",
+      "net_premium": "15521.00",
+      "gst.STD": "2793.78",
+      "gst_total": "2793.78",
+      "final_premium": "18314.78",
+      "section.od": "12300.00",
+      "section.tp": "3221.00"
+    }
+  }
+}

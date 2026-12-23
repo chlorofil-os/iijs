@@ -1,0 +1,6 @@
+tmp/
+node_modules/
+dist/
+*.tsbuildinfo
+apps/api/.dev-kek
+coverage/

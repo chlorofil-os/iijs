@@ -1,0 +1,23 @@
+{
+  "name": "calc-v2",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w apps/api & npm run dev -w apps/web --",
+    "build": "npm run build -w apps/web",
+    "lint": "eslint apps packages",
+    "lint:test": "node --test lint/boundaries.test.mjs",
+    "contract:lint": "REDOCLY_TELEMETRY=off redocly lint --config contract-domain/redocly.yaml contract-domain/openapi.yaml",
+    "contract:bundle": "REDOCLY_TELEMETRY=off redocly bundle --config contract-domain/redocly.yaml contract-domain/openapi.yaml --output contract-domain/dist/openapi.json",
+    "contract:target": "npm run contract:bundle && node contract-domain/target.mjs",
+    "contract:test": "node --test contract-domain/schemathesis.test.mjs contract-domain/idempotency.test.mjs",
+    "check": "npm run lint && npm run lint:test && npm run contract:lint && npm run contract:bundle && npm run contract:test && npm run check -w packages/domain-types && npm run check -w packages/calc-core && npm run typecheck -w apps/web && npm run test -w apps/web && npm run check -w apps/api && npm run db:check-comments -w apps/api && npm run build",
+    "migrate": "npm run db:migrate -w apps/api"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.54.2",
+    "@typescript-eslint/parser": "^8.0.0",
+    "eslint": "^9.0.0",
+    "typescript": "^5.6.0"
+  }
+}

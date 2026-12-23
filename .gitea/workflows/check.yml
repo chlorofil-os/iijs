@@ -1,0 +1,77 @@
+# OPS-02 check: the CI run of the check chain (specs/19 "## OPS-02", specs/13 §7 "CI").
+# Every push runs `npm run check`, the dependency audit and the secret scan. Every step must pass:
+# there is no step that is allowed to fail.
+#
+# (confirm) The specs name no CI system; this is a Gitea Actions workflow (specs/20 §9).
+# (confirm) Runner label: `ubuntu-latest` is a placeholder until the lab runner labels are given (specs/13 §7).
+# `npm run check` holds `db:check-comments` (specs/19 OPS-02, target chain), which reads the catalog of a
+# migrated database: the job starts a PostgreSQL service and applies the migrations before the chain.
+# Not here yet, each added by the unit that owns it: the database catalog tests in an integration step
+# against a real PostgreSQL (AP-03), the contract tests against the built image (OPS-03) and the e2e
+# suite of the phase (OPS-04).
+# Not in the chain yet: the format check and the comment audit of the target chain (no formatter and no
+# comment rule is settled for this repository; see the OPS-02 spec gaps).
+name: check
+
+on:
+  push:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      # (confirm) PostgreSQL 16 is the version the specs develop on (specs/02, specs/20 §"Version").
+      # The database lives for one run and holds no data: it accepts connections without a password,
+      # so no credential is written here. The job reaches it by the service name.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: calc
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -U postgres -d calc"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The privileged connection the migration runner and db:check-comments read (apps/api/scripts).
+      MIGRATE_DATABASE_URL: postgresql://postgres@postgres:5432/calc
+      # The API tests connect with it and switch to calc_app or calc_readonly themselves.
+      DATABASE_URL: postgresql://postgres@postgres:5432/calc
+    steps:
+      - name: Check out (full history, for the secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          # (confirm) No Node version is stated in the specs; 22 matches the @types/node of the workspaces.
+          node-version: 22
+
+      - name: Install (lockfile only)
+        run: npm ci
+
+      - name: Migrate the run's database
+        run: npm run db:migrate -w apps/api
+
+      - name: Seed the master data
+        run: npm run db:seed -w apps/api
+
+      - name: npm run check
+        run: npm run check
+
+      - name: Dependency audit
+        # (confirm) The specs ask for `npm audit` in CI without a level; high and critical fail the run.
+        run: npm audit --audit-level=high
+
+      - name: Secret scan (gitleaks)
+        # (confirm) Version and install path are not in the specs; a pinned release binary is fetched.
+        env:
+          GITLEAKS_VERSION: 8.21.2
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C "${RUNNER_TEMP:-/tmp}" gitleaks
+          "${RUNNER_TEMP:-/tmp}/gitleaks" detect --source . --redact --no-banner

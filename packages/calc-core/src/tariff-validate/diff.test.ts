@@ -5,7 +5,7 @@ import { Money, Percent } from "../domain/index.js";
 import type { RateCard } from "../tariff/index.js";
 import { diffRateCards } from "./index.js";
 
-const A: RateCard = Object.freeze({
+const A: RateCard = Object.freeze<RateCard>({
   rateCardCode: "T-A",
   validFrom: "2022-06-01",
   checksum: "-",

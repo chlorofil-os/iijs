@@ -16,7 +16,7 @@
    "subclass '-' and band '-' mean not applicable. Misc-D subclass is the equipment type; the tractor-with-trailer TP is tractor plus trailer.",
    "tenure_years is 1 where the tariff has no tenure dimension; 5 (two-wheeler) and 3 (private-car) are the bundled new-vehicle TP.",
    "GVW band codes 0..4 follow the order of the five weight bands; seat codes upto6, 6to17, gt17 mean up to 6, 7 to 17, over 17 passengers (confirm boundary).",
-   "Band ranges are half-open [min, max); max null is open ended. Age is completed years, new = 0.",
+   "Band ranges follow the band rule of M-4 (doc 11 §3, migration 0004): cc, kW and GVW bands are (min, max], the tariff wording \"exceeding min, not exceeding max\"; age and seat bands are whole-number [min, max). max null is open ended. Age is completed years, new = 0.",
    "needs_review true marks a cell that fails a monotonicity, zone-order or fuel-order check, or is unconfirmed; see review_notes.",
    "Rows with confirm true are decisions awaiting owner confirmation, not tariff facts."
   ],
@@ -457,34 +457,34 @@
    "kind": "gvw",
    "code": "0",
    "min_value": "0.000",
-   "max_value": "7501.000"
+   "max_value": "7500.000"
   },
   {
    "vehicle_class": "gcv-four-wheeler",
    "kind": "gvw",
    "code": "1",
-   "min_value": "7501.000",
-   "max_value": "12001.000"
+   "min_value": "7500.000",
+   "max_value": "12000.000"
   },
   {
    "vehicle_class": "gcv-four-wheeler",
    "kind": "gvw",
    "code": "2",
-   "min_value": "12001.000",
-   "max_value": "20001.000"
+   "min_value": "12000.000",
+   "max_value": "20000.000"
   },
   {
    "vehicle_class": "gcv-four-wheeler",
    "kind": "gvw",
    "code": "3",
-   "min_value": "20001.000",
-   "max_value": "40001.000"
+   "min_value": "20000.000",
+   "max_value": "40000.000"
   },
   {
    "vehicle_class": "gcv-four-wheeler",
    "kind": "gvw",
    "code": "4",
-   "min_value": "40001.000",
+   "min_value": "40000.000",
    "max_value": null
   },
   {

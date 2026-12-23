@@ -151,12 +151,20 @@ describe("PRT-01 creating a partner", () => {
   it("refuses a contact in use without saying whose it is, and leaves nothing behind", async () => {
     const first = newPartner();
     expect((await call(ops, "POST", "/partners", first)).statusCode).toBe(201);
-    const count = async () => (await system<{ rows: { n: string }[] }>((trx) => sql`select count(*) as n from partners.partners`.execute(trx))).rows[0]?.n;
-    const before = await count();
-    const again = await call(ops, "POST", "/partners", { ...newPartner(), mobile_number: first.mobile_number });
+    const second = { ...newPartner(), mobile_number: first.mobile_number };
+    // Only what the refused partner would have made is counted (its unique email), as other test
+    // files add users and partners to the same database meanwhile.
+    const count = async () =>
+      (
+        await system<{ rows: { n: string }[] }>((trx) =>
+          sql`select (select count(*) from iam.users where email_address = ${second.email_address})
+                   + (select count(*) from partners.partners p join iam.users u using (user_id) where u.email_address = ${second.email_address}) as n`.execute(trx),
+        )
+      ).rows[0]?.n;
+    const again = await call(ops, "POST", "/partners", second);
     expect([again.statusCode, again.json<{ code: string }>().code]).toEqual([422, "validation_failed"]);
     expect(again.body).not.toMatch(/already|partner_id/);
-    expect(await count()).toBe(before);
+    expect(await count()).toBe("0");
     expect((await call(ops, "POST", "/partners", newPartner({ mobile_number: "12345" }))).statusCode).toBe(422);
     expect((await call(ops, "POST", "/partners", newPartner({ partner_code: "999999" }))).statusCode).toBe(422);
     expect((await call(finance, "POST", "/partners", newPartner())).statusCode).toBe(403);

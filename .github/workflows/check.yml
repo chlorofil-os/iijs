@@ -56,12 +56,12 @@ jobs:
           node-version: 24
 
       - name: Install
-        # npm keeps a locked version even when a range or an override no longer allows it, so the
-        # audited packages (and exceljs, whose entry pins their old versions) leave the lockfile first and npm install resolves them again.
+        # npm keeps a locked version even when a range no longer allows it, so the audited vite
+        # leaves the lockfile first; npm install resolves it again and prunes what nothing needs.
         run: |
-          node -e 'const fs=require("fs");const l=JSON.parse(fs.readFileSync("package-lock.json"));for(const k of Object.keys(l.packages))if(/(^|\/)node_modules\/(vite|unzipper|uuid|exceljs)$/.test(k))delete l.packages[k];fs.writeFileSync("package-lock.json",JSON.stringify(l,null,2)+"\n")'
+          node -e 'const fs=require("fs");const l=JSON.parse(fs.readFileSync("package-lock.json"));for(const k of Object.keys(l.packages))if(/(^|\/)node_modules\/vite$/.test(k))delete l.packages[k];fs.writeFileSync("package-lock.json",JSON.stringify(l,null,2)+"\n")'
           npm install --no-audit --no-fund
-          npm ls vite unzipper uuid exceljs @chlorofil-os/core --all | grep -E 'vite@|unzipper@|uuid@|exceljs@|chlorofil-os/core@' | sort -u || true
+          npm ls vite @chlorofil-os/core --all | grep -E 'vite@|chlorofil-os/core@' | sort -u || true
 
       - name: Keep the resolved lockfile
         uses: actions/upload-artifact@v4
@@ -90,4 +90,4 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
             | tar -xz -C "${RUNNER_TEMP:-/tmp}" gitleaks
-          "${RUNNER_TEMP:-/tmp}/gitleaks" detect --source . --redact --no-banner
+          "${RUNNER_TEMP:-/tmp}/gitleaks" detect --source . --redact --no-banner --verbose

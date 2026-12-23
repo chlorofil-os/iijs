@@ -20,7 +20,7 @@ import { createMethodPolicies } from "../method-policies/index.js";
 import { createSessions } from "../sessions/index.js";
 import type { IssuedSession, Sessions } from "../sessions/index.js";
 import { createThrottles } from "../throttles/index.js";
-import { createSecondFactors, totpCode, totpCounter, totpEnrolmentsPurger } from "../totp-recovery/index.js";
+import { createSecondFactors, TOTP_STEP_SECONDS, totpCode, totpCounter, totpEnrolmentsPurger } from "../totp-recovery/index.js";
 import type { SecondFactors } from "../totp-recovery/index.js";
 import { createUsers } from "../users/index.js";
 import { createStepUp, createStepUpGuard } from "./index.js";
@@ -71,9 +71,19 @@ async function newUser(role: RoleName = "operations"): Promise<Principal> {
 const secretOf = (uri: string): string => new URL(uri).searchParams.get("secret") ?? "";
 const codeAt = (secret: string, step = 0): string => totpCode(secret, totpCounter() + step);
 
+/**
+ * Waits out the last seconds of a time step: a code of the previous step stops being accepted
+ * when the next step begins, so a boundary between making a code and verifying it fails the test.
+ */
+async function awayFromStepEdge(margin = 5): Promise<void> {
+  const into = (Date.now() / 1000) % TOTP_STEP_SECONDS;
+  if (into > TOTP_STEP_SECONDS - margin) await new Promise((resolve) => setTimeout(resolve, (TOTP_STEP_SECONDS - into) * 1000 + 50));
+}
+
 /** A user with an authenticator whose confirmation spent the previous time step. */
 async function enrolled(role: RoleName = "operations"): Promise<{ me: Principal; secret: string }> {
   const start = await newUser(role);
+  await awayFromStepEdge();
   const secret = secretOf((await factors.enrolTotp(start)).otpauthUri);
   const { issued } = await factors.verifyTotp(start, codeAt(secret, -1));
   if (issued === undefined) throw new Error("the enrolment did not raise the session");

@@ -62,8 +62,9 @@ function discounted(base: Percent, discount: Percent): Percent {
  * The OD rate of a cell after the insurer override. The insurer row is found by exact key, then by rows whose
  * dimensions are "-" wildcards, most specific first; a tie at the top is a card error (TariffFormatError here,
  * a finding in CC-11). `rate_percent` replaces the base rate, checked against the `own_damage_rate` rule;
- * `discount_percent` gives `base × (1 − d/100)` at 3 dp HALF_UP, checked against `od_discount_percent`. A
- * violation throws GuidelineViolationError. No row (or no card) gives the base rate with `base_tariff`.
+ * `discount_percent` gives `base × (1 − d/100)` at 3 dp HALF_UP, checked against `od_discount_percent`. The
+ * rule is looked up with the cell's zone as key, also for a row whose zone is the wildcard "-". A violation
+ * throws GuidelineViolationError. No row (or no card) gives the base rate with `base_tariff`.
  *
  * (confirm) Whether the insurer discount is folded into the rate (as here) or shown as its own line is not stated
  * in doc 03.
@@ -84,8 +85,10 @@ export function resolveOwnDamageRate(
       `insurer override card ${o.overrideCode}: two OD rows match class ${cell.cls}, zone ${cell.zone}, powertrain ${cell.powertrain}, subclass ${cell.subclass}, age slab ${cell.ageSlab}, band ${cell.band} with equal specificity`,
     );
   }
-  const { kind, key } = odRowTarget(best.row);
-  assertOverride(g, cell.cls, kind, key, best.row.value.toString());
+  // The runtime check is of the override as used for this cell (behaviour 8): the key is the cell's zone, so a
+  // wildcard-zone row is held to the zone's own rule, exactly as a row written for that zone would be.
+  const { kind } = odRowTarget(best.row);
+  assertOverride(g, cell.cls, kind, cell.zone, best.row.value.toString());
   const rate = best.row.mode === "rate_percent" ? best.row.value : discounted(base, best.row.value);
   return { rate, source: "insurer_override" };
 }

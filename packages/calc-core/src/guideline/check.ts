@@ -103,7 +103,12 @@ export function assertOverride(
   if (violation !== null) throw new GuidelineViolationError(violation);
 }
 
-/** The target kind and key an OD row is checked under. */
+/**
+ * The target kind and key an OD row is checked under at publication (`checkOverrideCard`), as migration 0004
+ * (`insurer_override_cards_guard`) matches it: the key is the row's zone, so a "-" row falls to the `'*'` rules.
+ * (confirm) A wildcard-zone row is therefore not held to zone-specific rules here; the runtime check in
+ * `resolveOwnDamageRate` uses the cell's zone and refuses such a row for a zone whose rule it breaks.
+ */
 export function odRowTarget(row: InsurerOverrideCard["ownDamageOverrides"][number]): {
   kind: TargetKind;
   key: string;

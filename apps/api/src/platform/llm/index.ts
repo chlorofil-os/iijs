@@ -3,10 +3,12 @@
 //
 //  1. The model of each tier is configuration (AP-01), chosen at deployment.
 //  2. Limits per call (timeout, max output tokens) and per-user, global and daily token caps:
-//     tiers.ts, all (confirm).
-//  3. PII minimisation before sending (redact.ts); raw KYC is never sent. AI-1 (policy PDF
-//     extraction, POL-04) stays behind its feature flag until OQ-47 is resolved: that flag is an
-//     AP-11 setting the caller checks; this unit has no business flags.
+//     tiers.ts, all (confirm). The timeout is one deadline over the whole call (retries and the
+//     streamed body included), not the SDK's request timeout, which stops at the response headers.
+//  3. PII minimisation before sending (redact.ts); raw KYC is never sent. complete() and stream()
+//     refuse a document, image or file block: a document is sent only by extractStructured, behind
+//     the prepareDocument gate (processing approval for AI-1 / OQ-47, masking). The AI-1 flag is an
+//     AP-11 setting the gate checks; this unit has no business flags.
 //  4. Model output is untrusted data: extractStructured validates it against the caller's schema
 //     and returns a typed failure; output never becomes a premium, commission or approval.
 //  5. Logs: purpose, tier, model, token counts, latency, outcome, and masked previews only.
@@ -21,7 +23,7 @@ import { z } from "zod";
 import type { Config } from "../config/index.js";
 import { logger as rootLogger } from "../observability/index.js";
 import type { Logger } from "../observability/index.js";
-import { lastUserText, preview, redactMessages, redactText } from "./redact.js";
+import { lastUserText, preview, redactMessages, redactText, unmaskableBlock } from "./redact.js";
 import { CAPS, Limiter, TIER_LIMITS, modelFor } from "./tiers.js";
 import type { CapViolation, Tier } from "./tiers.js";
 
@@ -177,16 +179,29 @@ const EXTRACTION_RULES = [
 export interface LlmOptions {
   /** A client to use instead of one built from the config (tests: a fake transport). */
   client?: Anthropic;
-  /** Server-side processing approval and masking. No document leaves the process without this gate. */
+  /**
+   * Server-side processing approval and masking. No document leaves the process without this
+   * gate: complete() and stream() refuse document and image blocks.
+   */
   prepareDocument?: (input: DocumentInput, destination: string) => Promise<DocumentPart[] | null>;
   log?: Logger;
   now?: () => number;
+  /** Schedules the call deadline; returns its cancel. Tests: a manual timer. */
+  setTimer?: (callback: () => void, ms: number) => () => void;
+}
+
+function defaultSetTimer(callback: () => void, ms: number): () => void {
+  const handle = setTimeout(callback, ms);
+  // A pending deadline does not keep the process alive.
+  handle.unref?.();
+  return () => clearTimeout(handle);
 }
 
 export function createLlm(config: Config, options: LlmOptions = {}): Llm {
   const llmConfig = config.llm;
   const log = (options.log ?? rootLogger).child({ unit: "llm" });
   const now = options.now ?? Date.now;
+  const setTimer = options.setTimer ?? defaultSetTimer;
   const limiter = new Limiter(now);
   const client =
     options.client ??
@@ -203,11 +218,21 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
     promptPreview: string;
   }
 
-  function prepare(request: LlmRequest): Prepared {
+  /** `gated`: the messages hold documents that passed the prepareDocument gate (extractStructured only). */
+  function prepare(request: LlmRequest, gated = false): Prepared {
     const model = modelFor(llmConfig, request.tier);
     if (client === undefined || model === undefined) throw new LlmUnavailable("disabled");
     const limits = TIER_LIMITS[request.tier];
     if (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens < 1) throw new RangeError("maxOutputTokens must be a whole number >= 1");
+    if (!gated) {
+      // A document or image cannot be masked here and has not passed the processing approval:
+      // it is refused, whatever `redact` says. (confirm: reason name; the same as a denied gate)
+      const blocked = unmaskableBlock(request.messages);
+      if (blocked !== null) {
+        log.warn("llm call refused: a block that cannot be masked", { purpose: request.purpose, tier: request.tier, block_type: blocked });
+        throw new LlmUnavailable("document_processing_denied");
+      }
+    }
     const messages = request.redact === false ? request.messages : redactMessages(request.messages);
     const params: Anthropic.MessageStreamParams = {
       model,
@@ -238,20 +263,37 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
     });
   }
 
-  /** Streams one request and settles it: limiter release and the log line happen exactly once. */
-  function run(request: LlmRequest, prepared: Prepared, extra?: Partial<Anthropic.MessageStreamParams>): { stream: ReturnType<Anthropic["messages"]["stream"]>; done: Promise<LlmResult> } {
+  /**
+   * Streams one request and settles it: limiter release and the log line happen exactly once.
+   * The tier's timeout is one deadline over the whole call: on expiry the stream is aborted and the
+   * call fails as LlmUnavailable("timeout"), so a stalled body cannot hold a concurrency slot.
+   */
+  function run(
+    request: LlmRequest,
+    prepared: Prepared,
+    extra?: Partial<Anthropic.MessageStreamParams>,
+  ): { stream: ReturnType<Anthropic["messages"]["stream"]>; done: Promise<LlmResult>; fail: (error: unknown) => unknown } {
     const started = now();
     const sdk = client as Anthropic;
+    let timedOut = false;
+    const fail = (error: unknown): unknown => (timedOut ? new LlmUnavailable("timeout") : mapError(error));
+    const outcome = (error: unknown): string => (timedOut ? "timeout" : outcomeOf(error));
     let stream: ReturnType<Anthropic["messages"]["stream"]>;
     try {
       stream = sdk.messages.stream({ ...prepared.params, ...extra }, { timeout: prepared.timeoutMs, ...(request.signal === undefined ? {} : { signal: request.signal }) });
     } catch (error) {
       limiter.release(0);
-      logCall(request, prepared.model, started, { outcome: outcomeOf(error), error });
-      throw mapError(error);
+      logCall(request, prepared.model, started, { outcome: outcome(error), error });
+      throw fail(error);
     }
+    const created = stream;
+    const cancelDeadline = setTimer(() => {
+      timedOut = true;
+      created.abort();
+    }, prepared.timeoutMs);
     const done = stream.finalMessage().then(
       (message: Anthropic.Message) => {
+        cancelDeadline();
         const result = resultOf(message);
         limiter.release(result.usage.inputTokens + result.usage.outputTokens);
         logCall(request, prepared.model, started, {
@@ -267,12 +309,13 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
         return result;
       },
       (error: unknown) => {
+        cancelDeadline();
         limiter.release(0);
-        logCall(request, prepared.model, started, { outcome: outcomeOf(error), error });
-        throw mapError(error);
+        logCall(request, prepared.model, started, { outcome: outcome(error), error });
+        throw fail(error);
       },
     );
-    return { stream, done };
+    return { stream, done, fail };
   }
 
   return {
@@ -287,13 +330,18 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
     stream(request) {
       const prepared = prepare(request);
       admit(request.userId);
-      const { stream, done } = run(request, prepared);
+      const { stream, done, fail } = run(request, prepared);
       // final() may never be called (the caller only iterates): the rejection is still handled.
       done.catch(() => {});
       return {
         async *[Symbol.asyncIterator]() {
-          for await (const event of stream) {
-            if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+          try {
+            for await (const event of stream) {
+              if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+            }
+          } catch (error) {
+            // A failure while iterating reaches the caller as this unit's error, as from final().
+            throw fail(error);
           }
           // Surfaces an error of the stream to the iterating caller as this unit's error.
           await done;
@@ -306,7 +354,14 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
     async extractStructured<T>(schema: z.ZodType<T>, input: DocumentInput, tier: Tier): Promise<ExtractionResult<T>> {
       if (llmConfig.driver === "off" || !options.prepareDocument) throw new LlmUnavailable("disabled");
       const destination = llmConfig.driver === "claude" ? "https://api.anthropic.com" : llmConfig.baseURL;
-      const parts = await options.prepareDocument(input, destination);
+      // The gate approves the processing path (OQ-47, the AI-1 flag) and masks the identifiers;
+      // a gate that fails rejects the request: nothing is sent unmasked. (confirm: reason name)
+      let parts: DocumentPart[] | null;
+      try {
+        parts = await options.prepareDocument(input, destination);
+      } catch {
+        throw new LlmUnavailable("document_masking_failed");
+      }
       if (!parts?.length) throw new LlmUnavailable("document_processing_denied");
       // The output format: the caller's schema plus a confidence per field. A list, not a record:
       // structured outputs need closed objects. (confirm: confidence shape)
@@ -338,9 +393,14 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
         redact: false,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       };
-      const prepared = prepare(request);
+      // The documents passed the gate above; only extractStructured may send them.
+      const prepared = prepare(request, true);
       admit(request.userId);
-      const result = await run(request, prepared, { output_config: { format: zodOutputFormat(wrapper) } }).done;
+      // The JSON schema only, without the helper's parse(): with parse() the SDK validates the
+      // output itself and rejects the stream with an error carrying the output, where a
+      // schema-invalid output must be a typed result (LLD "Errors") and never logged unmasked.
+      const { type, schema: jsonSchema } = zodOutputFormat(wrapper);
+      const result = await run(request, prepared, { output_config: { format: { type, schema: jsonSchema } } }).done;
 
       if (result.stopReason === "refusal") return { ok: false, reason: "refused", issues: [], usage: result.usage };
       if (result.stopReason === "max_tokens") return { ok: false, reason: "truncated", issues: [], usage: result.usage };

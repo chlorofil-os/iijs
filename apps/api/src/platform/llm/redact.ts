@@ -3,7 +3,9 @@
 //  - Before sending: the text of every message (plain text, text blocks, text tool results) is
 //    masked with the AP-15 patterns (mobile, e-mail, PAN, account and Aadhaar numbers, tokens,
 //    codes) unless the caller says the task needs the identifiers (`redact: false`). A document or
-//    image block cannot be masked here; raw KYC is never sent (the callers' rule, POL-04 / WS-06).
+//    image block cannot be masked here, so complete() and stream() refuse any block that is not
+//    text (unmaskableBlock below): a document reaches the provider only through extractStructured,
+//    behind the processing approval and masking gate (OQ-47, AI-1). Raw KYC is never sent.
 //  - For logs: prompts and outputs appear only as a masked, shortened preview.
 import type Anthropic from "@anthropic-ai/sdk";
 import { maskText } from "../observability/index.js";
@@ -26,6 +28,27 @@ function redactBlock(block: Anthropic.ContentBlockParam): Anthropic.ContentBlock
     default:
       return block;
   }
+}
+
+/** Block types whose content is text this module masks, or carries no document. */
+const TEXT_BLOCK_TYPES: ReadonlySet<string> = new Set(["text", "tool_use", "tool_result", "thinking", "redacted_thinking"]);
+
+/**
+ * The type of the first block that carries content this module cannot mask (a document, an
+ * image, a file, also inside a tool result), or null when every block is text. (confirm: the
+ * allowed block types)
+ */
+export function unmaskableBlock(messages: readonly Anthropic.MessageParam[]): string | null {
+  for (const message of messages) {
+    if (typeof message.content === "string") continue;
+    for (const block of message.content as readonly Anthropic.ContentBlockParam[]) {
+      if (!TEXT_BLOCK_TYPES.has(block.type)) return block.type;
+      if (block.type === "tool_result" && Array.isArray(block.content)) {
+        for (const inner of block.content) if (inner.type !== "text") return `tool_result.${inner.type}`;
+      }
+    }
+  }
+  return null;
 }
 
 /** A copy of the messages with identifiers masked in their text. */

@@ -10,7 +10,10 @@ import type { LlmConfig } from "../config/index.js";
 export type Tier = "fast" | "capable";
 
 export interface TierLimits {
-  /** Wall-clock limit of one attempt, in milliseconds. */
+  /**
+   * Wall-clock limit of one call, in milliseconds: one deadline over every attempt (the SDK
+   * retries) and the whole streamed body, after which the call is aborted. (confirm)
+   */
   timeoutMs: number;
   /** The largest maxOutputTokens a caller may ask for. */
   maxOutputTokens: number;

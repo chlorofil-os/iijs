@@ -55,8 +55,16 @@ jobs:
           # (confirm) No Node version is stated in the specs; 22 matches the @types/node of the workspaces.
           node-version: 22
 
-      - name: Install (lockfile only)
-        run: npm ci
+      - name: Install
+        # npm install, not npm ci: the runner resolves package-lock.json after a dependency change
+        # (here the exceljs overrides), and the resolved lockfile is kept as an artifact to commit.
+        run: npm install --no-audit --no-fund
+
+      - name: Keep the resolved lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-lock
+          path: package-lock.json
 
       - name: Migrate the run's database
         run: npm run db:migrate -w apps/api

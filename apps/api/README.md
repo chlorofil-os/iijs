@@ -10,6 +10,10 @@ Database layer for calc-v2 (PostgreSQL 16, one schema per bounded context: `iam`
 - Role passwords come only from the environment: `CALC_MIGRATOR_PASSWORD`, `CALC_APP_PASSWORD`, `CALC_READONLY_PASSWORD`
   (runner issues `ALTER ROLE ... LOGIN PASSWORD`). Unset means the role stays NOLOGIN. `calc_definer` is always NOLOGIN.
 - Comments: every schema, table, column, function, sequence, trigger, constraint, index and policy carries a COMMENT written in its migration; `npm run db:check-comments -w apps/api` fails when one is missing.
+- Migration and catalog tests (AP-03): `db/tests/migrations.test.ts`, part of `npm test -w apps/api`. They create a
+  throwaway database next to the one `MIGRATE_DATABASE_URL` / `DATABASE_URL` names (that login needs the rights of the
+  first migration: CREATE DATABASE, extensions, roles), migrate it from empty, check rerun and refusal, the comments and
+  the doc 05 §11.5 catalog rules, then drop it.
 - Types: `npm run db:types -w apps/api` regenerates `src/db/types.ts` from the live database (kysely-codegen, the eight context schemas and `workspace`; `DB` keys are schema-qualified, e.g. `"iam.users"`, so queries stay qualified). Do not edit it.
 - Type parsers: call `configurePgTypes()` (`src/db/pg-types.ts`) once at start. numeric, int8, timestamptz, timestamp, date
   and interval come back as strings, never JS floats or Dates, and the generated types say `string` to match.

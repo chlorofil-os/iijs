@@ -18,7 +18,8 @@ function depreciationKey(age: VehicleAge): string {
 }
 
 /**
- * `idv = exShowroom × (100 − depreciation) / 100`, rounded to 2 dp HALF_UP. The depreciation comes from the card's
+ * `idv = exShowroom × (100 − depreciation) / 100`, rounded to 2 dp HALF_UP ((confirm) the LLD says "rounded to
+ * 2 dp" without a mode; HALF_UP is the CC-01 default). The depreciation comes from the card's
  * parameters by age. Beyond five years: `age_beyond_schedule`; no parameter for the age: `helper_not_configured`.
  */
 export function suggestIdv(

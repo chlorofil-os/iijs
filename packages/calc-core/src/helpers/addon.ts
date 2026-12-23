@@ -16,6 +16,8 @@ export interface AddonPrice {
  * (after the insurer merge, through `params`). Returns null when no value is available: the add-on is then not
  * priced, and the caller decides (CC-09 refuses a selected add-on with no price rather than charging zero).
  *
+ * (confirm) The LLD return type has no "not priced" case; behaviour 4 says the add-on is then not priced, so the
+ * smallest form is a null result.
  * (confirm) `code` is a plain string: `AddonCode` is declared by CC-06, which this unit may not import
  * (specs/14 §3.1). (confirm) Among the parameters, `amount` wins over `pct_of_idv` over `pct_of_od`.
  */

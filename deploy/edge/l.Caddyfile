@@ -1,0 +1,23 @@
+# OPS-08 edge, profile L (doc 20 §2, §7): a managed load balancer with WAF terminates TLS (1.2 or later,
+# HSTS, automatic renewal) and a CDN in front of it stores the static assets only, by the
+# CDN-Cache-Control that rules.caddy sets. This file is the origin edge behind them: plain HTTP on the
+# private network (EDGE_PORT), the same rules as S and M, proxying to the web pool (WEB_UPSTREAMS).
+# The load balancer's addresses (LB_ADDRESSES, addresses or CIDR ranges, space separated) are the only
+# ones whose X-Forwarded-For is believed; the web processes list this origin edge in TRUSTED_PROXIES.
+# (confirm: an origin edge behind the managed load balancer, rather than the load balancer reaching the
+# web pool directly with these rules rebuilt in its own configuration)
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static {$LB_ADDRESSES}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+import rules.caddy
+
+:{$EDGE_PORT:8080} {
+	import calc_edge {$WEB_UPSTREAMS}
+}

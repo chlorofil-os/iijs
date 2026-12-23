@@ -1,0 +1,99 @@
+# OPS-08 edge rules (doc 20 §7), the same in every profile. A profile file imports this file at the top
+# level and calls
+#   import calc_edge <web upstreams...>
+# inside its site block. The profile files only change where TLS ends and whose client address is believed.
+
+(calc_edge) {
+	# Cache rules. Only the fingerprinted assets may be stored by an edge or CDN, for a year. Everything
+	# else is never stored there: index.html and the app pages, manifest.webmanifest, sw.js, config.json,
+	# /api/v1 (app-config and the tariff bundle included; the bundle revalidates by ETag at the origin) and
+	# the contract surface. CDN-Cache-Control (RFC 9213) speaks to the edge only; the browser keeps the
+	# Cache-Control of the app. (confirm: CDN-Cache-Control as the carrier of the rule; the L CDN must honour it)
+	@calc_edge_stored path /assets/*
+	@calc_edge_never not path /assets/*
+
+	# The streams of the contract (L3 change stream, the user's stream, assistant turns): SSE.
+	@calc_stream path_regexp ^/api/chlorofil/(workspaces/[^/]+/(sync/stream|assistant/turns)|me/stream)$
+
+	# Answers the edge makes itself (413 body cap, 429 rate, 502 or 503 when no web process answers):
+	# the route's deferred headers do not reach them, so they carry the same edge headers here and are
+	# never stored, whatever the path.
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			CDN-Cache-Control "no-store"
+			-Server
+		}
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+
+	route {
+		header {
+			# The app sends the same value on its own responses; defer replaces it, so one header goes out.
+			Strict-Transport-Security "max-age=31536000"
+			-Server
+			defer
+		}
+		# An asset is storable only when the app answers it: 200, or the 304 of a revalidation. Any other
+		# answer under /assets/ (the 404 of a node that does not have the file yet during a rolling update,
+		# a 5xx) is never stored, or the CDN would serve a broken app for a year.
+		# (confirm: 200 and 304 as the only storable statuses; 206 range answers are not stored)
+		header @calc_edge_stored {
+			CDN-Cache-Control "public, max-age=31536000, immutable"
+			match status 200 304
+			defer
+		}
+		header @calc_edge_stored {
+			CDN-Cache-Control "no-store"
+			match status 1xx 201 202 203 204 205 206 207 208 226 300 301 302 303 305 307 308 4xx 5xx
+			defer
+		}
+		header @calc_edge_never {
+			CDN-Cache-Control "no-store"
+			defer
+		}
+
+		# Per-address connection cap: not here. Caddy counts no connections per client; the entrypoint
+		# (edge-start.sh) caps them in the edge's network namespace with nftables (EDGE_CONN_LIMIT), and in
+		# profile L the load balancer does it.
+		# Coarse caps only; the precise ones stay in the app (JSON 256 KB, uploads 5 MB, doc 06 §11; the
+		# auth limits in iam.throttles). The body cap sits above the largest body the app accepts.
+		# (confirm: 6 MB and 1200 requests a minute per client address)
+		request_body {
+			max_size {$EDGE_MAX_BODY:6MB}
+		}
+		rate_limit {
+			zone calc_per_client {
+				key {client_ip}
+				events {$EDGE_RATE_EVENTS:1200}
+				window 1m
+			}
+		}
+
+		# SSE: no buffering, and an upstream read timeout above the 25 s heartbeat of the contract.
+		handle @calc_stream {
+			reverse_proxy {args[:]} {
+				# The app trusts X-Forwarded-For from the edge's addresses only (TRUSTED_PROXIES), so the edge
+				# sends exactly one address: the client as the edge determined it.
+				header_up X-Forwarded-For {client_ip}
+				flush_interval -1
+				transport http {
+					read_timeout 75s
+				}
+				health_uri /readyz
+				health_interval 5s
+				lb_policy least_conn
+				lb_try_duration 20s
+			}
+		}
+		handle {
+			reverse_proxy {args[:]} {
+				header_up X-Forwarded-For {client_ip}
+				health_uri /readyz
+				health_interval 5s
+				lb_policy least_conn
+				lb_try_duration 20s
+			}
+		}
+	}
+}

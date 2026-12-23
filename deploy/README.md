@@ -1,6 +1,6 @@
 # Running calc-v2 on one host
 
-One host runs everything: Caddy at the edge (TLS), the web process, the worker and PostgreSQL, with ClamAV beside them, each in a container. Needs Docker with Compose, git, openssl and curl.
+One host runs everything: Caddy at the edge (TLS, cache rules and limits: `edge/README.md`), the web process, the worker and PostgreSQL, with ClamAV beside them, each in a container. Needs Docker with Compose, git, openssl and curl.
 
 ## First installation
 

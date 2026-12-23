@@ -1,0 +1,15 @@
+# OPS-08 edge, profile S (doc 20 §2, §7): Caddy on the one host terminates TLS with automatic
+# certificates (SITE_TLS: an ACME e-mail, or "internal" for a private CA) and proxies to the one web
+# process. It is the first hop: a client's X-Forwarded-For is never believed.
+{
+	admin off
+}
+
+import rules.caddy
+
+{$SITE_ADDRESS} {
+	tls {$SITE_TLS} {
+		protocols tls1.2 tls1.3
+	}
+	import calc_edge web:3000
+}

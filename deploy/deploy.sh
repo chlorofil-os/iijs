@@ -17,7 +17,7 @@ current="$ENV_DIR/release"; before=$(cat "$current" 2>/dev/null || true)
 
 image() { docker image inspect "$1:$IMAGE_TAG" >/dev/null 2>&1 || git -C "$root" archive "$IMAGE_TAG" | docker build -q --target "$2" -t "$1:$IMAGE_TAG" - ; }
 image calc-v2-api api; image calc-v2-api-render api-render
-compose build -q db
+compose build -q db edge
 if [[ ! -e $ENV_DIR/.backup-owner ]]; then
   docker run --rm -v "$BACKUP_DIR/postgres:/b" --entrypoint chown calc-v2-db:16 postgres:postgres /b && touch "$ENV_DIR/.backup-owner"
 fi

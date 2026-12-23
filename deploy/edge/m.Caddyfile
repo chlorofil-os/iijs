@@ -1,0 +1,19 @@
+# OPS-08 edge, profile M (doc 20 §2, §7): Caddy is the reverse proxy and load balancer in front of the
+# web processes (WEB_UPSTREAMS: their private addresses, space separated, for example
+# "10.0.1.11:3000 10.0.1.12:3000"). It terminates TLS with automatic certificates and is the first hop:
+# a client's X-Forwarded-For is never believed. Each web process lists this host in TRUSTED_PROXIES.
+# No sticky sessions: any web process answers any request, streams included (doc 20 §3).
+# (confirm: the WAF rules of profile M; the specs name no WAF engine, so only the coarse caps of
+# rules.caddy apply here)
+{
+	admin off
+}
+
+import rules.caddy
+
+{$SITE_ADDRESS} {
+	tls {$SITE_TLS} {
+		protocols tls1.2 tls1.3
+	}
+	import calc_edge {$WEB_UPSTREAMS}
+}

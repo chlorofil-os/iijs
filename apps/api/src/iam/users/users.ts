@@ -276,7 +276,10 @@ export function createUsers(deps: UsersDeps = {}): Users {
       const removed = before.roles.filter((role) => !wanted.includes(role));
       const added = wanted.filter((role) => !before.roles.includes(role));
       if (removed.length > 0) {
-        await trx.deleteFrom("iam.user_roles").where("user_id", "=", userId).where("role_name", "in", removed).execute();
+        const result = await trx.deleteFrom("iam.user_roles").where("user_id", "=", userId).where("role_name", "in", removed).executeTakeFirst();
+        // RLS gives the `authentication` actor no DELETE on user_roles (behaviour 4): the rows stay
+        // and nothing may be audited as changed.
+        if (Number(result.numDeletedRows) !== removed.length) throw new Error("setRoles: the roles of this user may not be changed by this actor");
       }
       await insertRoles(trx, userId, added);
       if (removed.length > 0 || added.length > 0) {

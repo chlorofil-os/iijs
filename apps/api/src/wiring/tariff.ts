@@ -7,7 +7,7 @@ import { quoteValidityDays } from "../platform/settings/index.js";
 import { createQuoteDocuments, shareLinksPurger, type QuoteDocuments } from "../quotes/quote-documents/index.js";
 import { quoteRoutes, quoteSubjectsPurger } from "../quotes/quotes/index.js";
 import type { Throttles } from "../iam/throttles/index.js";
-import { bundleRoute, isTariffMissing, publishedBundle, publishedTags, today } from "../tariff/bundle/index.js";
+import { createBundle, isTariffMissing, publishedBundle, publishedTags, today, type Bundle } from "../tariff/bundle/index.js";
 import { parseGuideline, parseRateCard, type TariffBundle } from "@calc-v2/calc-core";
 // AP-00 wiring: catalog and tariff (CAT-01, TAR-01 to TAR-04). Builds the units in dependency
 // order (doc 14 §8) and hands them their ports; kept apart from `server.ts` and `routes.ts` so
@@ -20,6 +20,7 @@ import type { PlatformUnits } from "./platform.js";
 export interface TariffUnits {
   platform: PlatformUnits;
   quoteDocuments: QuoteDocuments;
+  bundle: Bundle;
 }
 
 /** Public quote checks per address: enough for a counter scanning PDFs, too few to probe with. */
@@ -38,7 +39,9 @@ export function buildTariff(platform: PlatformUnits, options: { publicOrigin: st
       return hit.allowed ? undefined : hit.retryAfter;
     },
   });
-  return { platform, quoteDocuments };
+  // TAR-04: one bundle cache per process; the publish events drop it.
+  const bundle = createBundle({ db: platform.db, events: platform.events });
+  return { platform, quoteDocuments, bundle };
 }
 
 /** TAR-04's bundle on an IST date (today when absent) as calc-core takes it, with its tag. */
@@ -56,7 +59,7 @@ export function tariffRoutes(units: TariffUnits): Route[] {
   const tags = publishedTags(platform.db);
   return [...rateCardRoutes(platform), ...guidelineRoutes(platform), ...overrideRoutes(platform),
     ...calculationRoutes(platform.db), ...quoteRoutes(platform.db, { events: platform.events, quoteDocuments: units.quoteDocuments,
-      owners: { idsOf: findUserIds, namesOf: userNames }, validityDays: () => platform.settings.getSetting(quoteValidityDays) }), ...units.quoteDocuments.routes, bundleRoute(platform.db), ...catalogRoutes({
+      owners: { idsOf: findUserIds, namesOf: userNames }, validityDays: () => platform.settings.getSetting(quoteValidityDays) }), ...units.quoteDocuments.routes, ...units.bundle.routes, ...catalogRoutes({
     db: platform.db, storage: platform.storage, documents: platform.documents,
     bundleOn: async (on) => (await parsedBundle(platform.db, on)).bundle,
     publishedOptions: {

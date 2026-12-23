@@ -547,7 +547,7 @@ describe("CC-11 validateInsurerOverride", () => {
     expect(report.ok).toBe(true);
   });
 
-  it("a wrong guideline, a violation, an unmatched row, a tie and an unread parameter are errors", () => {
+  it("a wrong guideline, a violation, an unmatched row and a tie are errors; an unread parameter is a warning", () => {
     const report = validateInsurerOverride(
       overrideCard({
         guidelineCode: "T-OTHER",
@@ -567,7 +567,7 @@ describe("CC-11 validateInsurerOverride", () => {
       expect(rules).toContain(rule);
     }
     expect(has(report, "od_row_matches", "error", "private-car/A/-/t_none/-/-")).toBe(true);
-    expect(has(report, "parameter_read", "error", "*/t_unread")).toBe(true);
+    expect(has(report, "parameter_read", "warning", "*/t_unread")).toBe(true);
   });
 });
 

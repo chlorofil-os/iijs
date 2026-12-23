@@ -68,7 +68,8 @@ export function validateInsurerOverride(o: InsurerOverrideCard, g: RegulatoryGui
 
   for (const p of o.parameterOverrides) {
     if (!isKnownParameterKey(p.parameterKey)) {
-      f.error("parameter_read", "insurer_parameter_overrides", keyText(p.vehicleClass, p.parameterKey), `the engine never reads ${p.parameterKey}`);
+      // A warning, not an error (specs/15 CC-11 behaviour — insurer override): the row is harmless, only unused.
+      f.warning("parameter_read", "insurer_parameter_overrides", keyText(p.vehicleClass, p.parameterKey), `the engine never reads ${p.parameterKey}`);
     }
   }
   return f.report();

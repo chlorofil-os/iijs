@@ -117,13 +117,43 @@ async function announce(events: Events, tx: Db, kind: Family, doc: Header, valid
   }
 }
 
+/** Create (TAR-01 rule 2): a `draft` header whose maker is `maker`, audited. */
+export async function createDocument<T>(tx: Db, lifecycle: Lifecycle<T>, input: T, maker: string): Promise<Header> {
+  const id = await lifecycle.create(tx, input, maker);
+  await audit(tx, { action: lifecycle.kind + "_created", entityType: lifecycle.kind, entityId: id });
+  return byId(tx, lifecycle.kind, id);
+}
+
+/** The headers of one family, newest first, optionally by status and after a keyset id. */
+export async function listDocuments(tx: Db, kind: Family,
+  options: { status?: "draft" | "validated" | "published"; after?: string; limit?: number } = {}): Promise<Header[]> {
+  const key = families[kind].id;
+  return headers(tx, kind, sql`true
+    ${options.status ? sql`and status = ${options.status}` : sql``}
+    ${options.after ? sql`and ${sql.ref(key)} < ${options.after}::uuid` : sql``}`, options.limit);
+}
+
+/** A validation that passed: no error, the stored checksum. */
+export type ReviewResult = Review & { checksum: string };
+
+/**
+ * Validate for a service that answers with a problem (TAR-02, TAR-03): `validateDraft`, with any error
+ * refused as `validation_failed` (the card stays a draft).
+ */
+export async function validateDocument<T>(tx: Db, lifecycle: Lifecycle<T>, id: string): Promise<ReviewResult> {
+  return refuseErrors(await validateDraft(tx, lifecycle, id));
+}
+
+/** Publish (TAR-01 rule 8) under the name the TAR-02 and TAR-03 services use. */
+export const publishDocument = publishValidated;
+
 const list = z.object({ ...pageShape, "filter[status]": z.enum(["draft", "validated", "published"]).optional() });
 const open = z.object({ valid_from: isoDate });
 const bounded = open.extend({ valid_to: isoDate.optional() });
 
 export function lifecycleRoutes<T>({ db, events }: TariffDeps, lifecycle: Lifecycle<T>): Route[] {
   const kind = lifecycle.kind;
-  const { path, id: key } = families[kind];
+  const { path } = families[kind];
   const detail = path + "/:id";
   return [
     route({ method: "GET", path, access: accessFor("GET", path), query: list,
@@ -132,17 +162,14 @@ export function lifecycleRoutes<T>({ db, events }: TariffDeps, lifecycle: Lifecy
         const after = page.after?.["id"];
         if (page.after && !z.uuid().safeParse(after).success) throw problem("bad_request");
         const status = query["filter[status]"];
-        const rows = await headers(tx, kind, sql`true
-          ${status ? sql`and status = ${status}` : sql``}
-          ${after ? sql`and ${sql.ref(key)} < ${after}::uuid` : sql``}`, page.limit);
+        const rows = await listDocuments(tx, kind, { ...(status ? { status } : {}), ...(after ? { after: String(after) } : {}), limit: page.limit });
         return paginate(rows, page, r => ({ id: r.id }));
       }) }),
     route({ method: "POST", path, access: accessFor("POST", path), body: lifecycle.schema,
       handler: ({ request, body, reply }) => transaction(db, actorOf(request), async tx => {
-        const id = await lifecycle.create(tx, body, principalOf(request).userId);
-        await audit(tx, { action: kind + "_created", entityType: kind, entityId: id });
+        const created = await createDocument(tx, lifecycle, body, principalOf(request).userId);
         void reply.code(201);
-        return byId(tx, kind, id);
+        return created;
       }) }),
     route({ method: "GET", path: detail, access: accessFor("GET", detail),
       handler: ({ request, params }) => transaction(db, actorOf(request), async tx => {

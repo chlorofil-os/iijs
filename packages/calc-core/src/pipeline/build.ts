@@ -89,9 +89,11 @@ const ALWAYS: readonly StepCode[] = ["net_before_loading", "gst", "final"];
 const built = new WeakMap<Capability, readonly Step[]>();
 
 /**
- * The capability's steps in STEP_ORDER. An unknown code, a code out of order or repeated, a step missing its
- * prerequisite (for example `ncb` without `od_rate`) or a missing `net_before_loading` / `gst` / `final` is a
- * start-up error (Error). The result is frozen and cached per capability object.
+ * The capability's steps mapped onto STEP_ORDER: the result runs in STEP_ORDER whatever order the capability
+ * lists them in. An unknown code, a repeated code, a step missing its prerequisite (for example `ncb` without
+ * `od_rate`) or a missing `net_before_loading` / `gst` / `final` is a start-up error (Error). The result is frozen
+ * and cached per capability object.
+ * (confirm) The LLD does not say whether a repeated code is an error; running a step twice would charge twice.
  */
 export function buildPipeline(c: Capability): readonly Step[] {
   const cached = built.get(c);
@@ -99,12 +101,11 @@ export function buildPipeline(c: Capability): readonly Step[] {
   const fail = (message: string): never => {
     throw new Error(`buildPipeline(${c.cls}): ${message}`);
   };
-  let last = -1;
+  const seen = new Set<StepCode>();
   for (const code of c.steps) {
-    const index = STEP_ORDER.indexOf(code);
-    if (index < 0) fail(`unknown step ${JSON.stringify(code)}`);
-    if (index <= last) fail(`step ${code} is out of order or repeated`);
-    last = index;
+    if (!STEP_ORDER.includes(code)) fail(`unknown step ${JSON.stringify(code)}`);
+    if (seen.has(code)) fail(`step ${code} is repeated`);
+    seen.add(code);
   }
   for (const code of ALWAYS) if (!c.steps.includes(code)) fail(`step ${code} is missing`);
   for (const code of c.steps) {
@@ -112,7 +113,7 @@ export function buildPipeline(c: Capability): readonly Step[] {
       if (!c.steps.includes(required)) fail(`step ${code} needs ${required}`);
     }
   }
-  const steps = Object.freeze(c.steps.map((code) => STEPS[code]));
+  const steps = Object.freeze(STEP_ORDER.filter((code) => seen.has(code)).map((code) => STEPS[code]));
   built.set(c, steps);
   return steps;
 }

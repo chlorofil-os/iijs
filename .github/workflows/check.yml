@@ -17,6 +17,8 @@ name: check
 
 on:
   push:
+    # main only ever moves by fast-forward to a branch whose run passed: the same commit, so it is not run again.
+    branches-ignore: [main]
   workflow_dispatch:
 
 jobs:

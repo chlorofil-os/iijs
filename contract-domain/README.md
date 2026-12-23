@@ -13,6 +13,11 @@ described here.
 | [schemathesis.toml](schemathesis.toml) | Conformance run: base URL, auth per role, checks and their expected statuses, operations not fuzzed. |
 | [schemathesis.test.mjs](schemathesis.test.mjs) | Checks the expected statuses of `schemathesis.toml` against the statuses the contract documents. |
 | [idempotency.test.mjs](idempotency.test.mjs) | Checks that each create accepting `Idempotency-Key` says what a repeat answers (the original record with `200`, or `409`) and documents that status (OQ-71). |
+| [schemathesis-framework.toml](schemathesis-framework.toml) | Conformance run of the ChloroFilOS contract surface (`/api/chlorofil`): base URL, auth, seeded workspaces, expected statuses (OPS-03). |
+| [strict.mjs](strict.mjs) | The closed copy of the response schemas the conformance run validates against, so an undocumented response member fails it (OPS-03). |
+| [fuzz.mjs](fuzz.mjs) | `npm run contract:fuzz`: Schemathesis against the real server, both surfaces, one run per role (OPS-03). |
+| [scenarios.mjs](scenarios.mjs) | The stateful assertions of `contract:fuzz`: a repeated `Idempotency-Key` saves one quote, each combination a class does not offer answers `422` `unsupported_combination` (OPS-03). |
+| [strict.test.mjs](strict.test.mjs), [fuzz.test.mjs](fuzz.test.mjs), [scenarios.test.mjs](scenarios.test.mjs) | Check the closed copy, that the fuzzed framework operations, roles and configs match the server, and that each scenario fails on a stub that breaks its rule (OPS-03). |
 
 ## State
 
@@ -54,7 +59,9 @@ the repository root).
 | --- | --- |
 | `npm run contract:lint` | Lints `openapi.yaml` with `redocly.yaml`. This also validates every example against its schema. |
 | `npm run contract:bundle` | Resolves every `$ref` and writes one file, `contract-domain/dist/openapi.json` (not committed). |
-| `npm run contract:test` | Checks `schemathesis.toml` against the bundled contract: every status an operation documents for a readable request is an expected answer to valid input, every documented refusal an expected answer to invalid input; each create accepting `Idempotency-Key` says what a repeat answers. Needs `contract:bundle` first. |
+| `npm run contract:test` | Checks `schemathesis.toml` against the bundled contract: every status an operation documents for a readable request is an expected answer to valid input, every documented refusal an expected answer to invalid input; each create accepting `Idempotency-Key` says what a repeat answers. The closed response schemas and the inputs of `contract:fuzz` are checked too. Needs `contract:bundle` first. |
+| `npm run contract:types` | Types drift (OPS-03): regenerates the types into a temporary directory and fails when they differ from `packages/domain-types/src/generated.ts`; `npm run check` runs it through the package check. |
+| `npm run contract:fuzz` | Schemathesis against the real server, below. Not part of `npm run check`. |
 | `npm run check` | Runs the three, before the workspace checks. A lint error fails it. |
 
 ## Contract tests
@@ -73,16 +80,40 @@ answer `422`, the rate limiter `429`, a quote in the wrong state `409`. `schemat
 these as expected statuses of the `positive_data_acceptance` check; an operation that documents a
 new status of this kind needs it added there, and `contract:test` fails until it is.
 
-The runner and its script (`npm run contract:fuzz`) belong to `OPS-03`. Until it exists, one run
-by hand in the dev environment, with the Schemathesis version the framework's contract uses:
+`npm run contract:fuzz` (`OPS-03`, [fuzz.mjs](fuzz.mjs)) is the runner. It needs a migrated and
+seeded database behind `DATABASE_URL`, and Docker or uv for Schemathesis 4.31.0 (the version the
+framework's contract uses). It runs in CI after `npm run check`, or by hand in the dev
+environment:
 
-```sh
-docker run --rm --network host -v "$PWD/contract-domain:/contract:ro" \
-  -e CONTRACT_FUZZ_BASE_URL -e CONTRACT_FUZZ_TOKEN \
-  schemathesis/schemathesis:4.31.0 \
-  --config-file /contract/schemathesis.toml run /contract/openapi.yaml
-```
+1. Self-check, per surface: a stub answers `GET /api/v1/app-config` and
+   `GET /api/chlorofil/capabilities` with a member the contract does not document; the run must
+   fail on each, or nothing else runs.
+2. For each role: the API starts in development mode with the development sign-in holding only
+   that role (`contract-fuzz.<role>@calc-v2.test`), signs in for a bearer token and seeds the
+   role's workspace. Then the scenarios of [scenarios.mjs](scenarios.mjs) run: `POST /quotes`
+   sent twice with one `Idempotency-Key` must answer `201` then `200` with the same quote, and
+   every combination the served capability excludes (a policy variant or a zone the class does
+   not offer) must answer `422` `unsupported_combination` from `POST /quotes/calculate` and
+   `POST /quotes`. Schemathesis tolerates both answers, so it cannot assert them. Then
+   Schemathesis runs the domain API (`schemathesis.toml`) and the ChloroFilOS contract at
+   `/api/chlorofil` (`schemathesis-framework.toml`, only the routes the server mounts). The
+   development sign-in is refused in production, so the run cannot reach a production server;
+   the script also refuses `NODE_ENV=production`.
 
+Both runs validate responses against a closed copy ([strict.mjs](strict.mjs)):
+`dist/openapi.strict.json` for the domain API, and `dist/framework.strict.json` for the framework
+contract (bundled to JSON by Redocly first; its published response schemas are open). Every
+response object schema is closed (`unevaluatedProperties: false` where it lists members and says
+nothing of others), so a response member the contract does not document fails the run with the
+request that produced it. The published contracts stay as written.
+
+| Variable | Default |
+| --- | --- |
+| `CONTRACT_FUZZ_RUNNER` | `docker` (official image, host network); `uvx` runs it through uv |
+| `CONTRACT_FUZZ_PORT` | `3190`, the port of the server under test |
+| `CONTRACT_FUZZ_FRAMEWORK_SPEC` | the framework's `contract/openapi.yaml` at the tag of the installed `@chlorofil-os/core`; a file path or URL |
+
+Extra arguments go to every `schemathesis run` (`npm run contract:fuzz -- --max-examples 20`).
 Schemathesis flags change between major versions; check `schemathesis run --help` for the
 installed one.
 

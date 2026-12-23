@@ -1,0 +1,45 @@
+# OPS-03 contract-tests: Schemathesis settings for the ChloroFilOS contract surface at
+# /api/chlorofil (doc 13 §6 Surface A; specs/19 "## OPS-03" behaviour 3: `contract:fuzz` runs
+# against both surfaces). The domain API has its own file, schemathesis.toml.
+# (confirm: the LLD names one schemathesis.toml; the framework surface needs its own base URL,
+# workspace parameter and expected statuses, so it has a file of its own)
+#
+# The schema is the framework's contract/openapi.yaml at the version of @chlorofil-os/core the app
+# pins; this repository never edits it. `contract-domain/fuzz.mjs` bundles it to JSON and runs on
+# dist/framework.strict.json, the copy with its response schemas closed (strict.mjs; the
+# published ones are open), so an undocumented member such as an extra field of Workspace fails
+# the run. fuzz.mjs sets the variables, seeds the workspaces and passes `--include-operation-id`
+# for each route the server mounts (apps/api/src/wiring/contract.ts), one run per role:
+#   CONTRACT_FUZZ_FRAMEWORK_URL       origin and base path of the surface, ending in /api/chlorofil
+#   CONTRACT_FUZZ_TOKEN               bearer access token of the role's seeded test user
+#   CONTRACT_FUZZ_WORKSPACE           the workspace seeded for the role
+#   CONTRACT_FUZZ_SCRATCH_WORKSPACE   a second one, for the operations that create or delete it
+
+base-url = "${CONTRACT_FUZZ_FRAMEWORK_URL}"
+headers = { Authorization = "Bearer ${CONTRACT_FUZZ_TOKEN}" }
+
+[parameters]
+"path.ws" = "${CONTRACT_FUZZ_WORKSPACE}"
+
+[generation]
+allow-extra-parameters = false
+
+# Expected statuses, as the framework's own contract/schemathesis.toml gives them: state the
+# generator cannot know (a generated If-Match is never the current ETag, 412; a write without
+# one, 428; an expired checkpoint, 410), and the rate limiter (429).
+[checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401", "403", "404", "409", "410", "412", "428", "429", "5xx"]
+
+[checks.negative_data_rejection]
+expected-statuses = ["400", "401", "403", "404", "405", "406", "409", "410", "412", "415", "422", "428", "429", "5xx"]
+
+[checks.missing_required_header]
+expected-statuses = ["400", "401", "403", "406", "415", "422", "428"]
+
+# `deleteWorkspace` and `putDocument` work on the scratch workspace: a delete of the seeded one
+# would leave every later `{ws}` operation a 404.
+[[operations]]
+include-operation-id = ["deleteWorkspace", "putDocument"]
+
+[operations.parameters]
+"path.ws" = "${CONTRACT_FUZZ_SCRATCH_WORKSPACE}"

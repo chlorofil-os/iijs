@@ -6,9 +6,10 @@
 # (confirm) Runner label: `ubuntu-latest` is a placeholder until the lab runner labels are given (specs/13 §7).
 # `npm run check` holds `db:check-comments` (specs/19 OPS-02, target chain), which reads the catalog of a
 # migrated database: the job starts a PostgreSQL service and applies the migrations before the chain.
+# After the chain, the contract fuzzing of OPS-03 (`npm run contract:fuzz`) runs Schemathesis against the
+# real server on the run's seeded database, for both surfaces and every role.
 # Not here yet, each added by the unit that owns it: the database catalog tests in an integration step
-# against a real PostgreSQL (AP-03), the contract tests against the built image (OPS-03) and the e2e
-# suite of the phase (OPS-04).
+# against a real PostgreSQL (AP-03) and the e2e suite of the phase (OPS-04).
 # Not in the chain yet: the format check and the comment audit of the target chain (no formatter and no
 # comment rule is settled for this repository; see the OPS-02 spec gaps).
 name: check
@@ -38,6 +39,11 @@ jobs:
       MIGRATE_DATABASE_URL: postgresql://postgres@postgres:5432/calc
       # The API tests connect with it and switch to calc_app or calc_readonly themselves.
       DATABASE_URL: postgresql://postgres@postgres:5432/calc
+      # OPS-03: the login of the server roles the contract fuzzing starts (apps/api/scripts/dev.mjs connects
+      # as calc_app and calc_readonly; the migration runner leaves a role NOLOGIN without a password). The
+      # database accepts any password (trust) and lives for one run: these are no secrets.
+      CALC_APP_PASSWORD: calc_app_dev
+      CALC_READONLY_PASSWORD: calc_readonly_dev
     steps:
       - name: Check out (full history, for the secret scan)
         uses: actions/checkout@v4
@@ -61,6 +67,18 @@ jobs:
 
       - name: npm run check
         run: npm run check
+
+      - name: Contract fuzzing (OPS-03)
+        # Both surfaces against the real server, one signed-in role at a time (contract-domain/fuzz.mjs).
+        # (confirm) The runner image is not known to reach a Docker daemon, so Schemathesis runs through
+        # uv (`uvx`, the framework's FUZZ_RUNNER=uvx); version and install path are not in the specs.
+        env:
+          UV_VERSION: 0.8.0
+          CONTRACT_FUZZ_RUNNER: uvx
+        run: |
+          curl --fail --silent --show-error --location "https://astral.sh/uv/${UV_VERSION}/install.sh" \
+            | env UV_INSTALL_DIR="${RUNNER_TEMP:-/tmp}/uv" UV_NO_MODIFY_PATH=1 sh
+          PATH="${RUNNER_TEMP:-/tmp}/uv:$PATH" npm run contract:fuzz
 
       - name: Dependency audit
         # (confirm) The specs ask for `npm audit` in CI without a level; high and critical fail the run.

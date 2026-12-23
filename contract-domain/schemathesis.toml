@@ -2,6 +2,9 @@
 # (OPS-03, `npm run contract:fuzz`; doc 10 §3). The run needs a seeded test database and a
 # signed-in session per role; it never runs against production.
 #
+# The runner (contract-domain/fuzz.mjs) runs it on dist/openapi.strict.json, the bundle with the
+# response schemas closed (strict.mjs), so an undocumented response member fails the run. The
+# ChloroFilOS contract surface has its own settings, schemathesis-framework.toml.
 # The runner sets two environment variables and starts one run per role:
 #   CONTRACT_FUZZ_BASE_URL  origin and base path of the server under test, ending in /api/v1
 #   CONTRACT_FUZZ_TOKEN     bearer access token of the role's seeded test user
@@ -18,13 +21,17 @@ headers = { Authorization = "Bearer ${CONTRACT_FUZZ_TOKEN}" }
 allow-extra-parameters = false
 
 # Checks (OPS-03 rule 4): schema conformance, status codes, the RFC 9457 error shape (through
-# the documented problem responses), rejection of invalid input.
+# the documented problem responses), rejection of invalid input. The idempotency-key repeat and
+# the 422 for unsupported combinations need a request sent in a known state and one answer
+# required, which a schema-driven run cannot do: contract-domain/scenarios.mjs asserts them, run
+# by fuzz.mjs before this file for each role.
 #
 # Expected statuses. The contract documents answers that depend on state or rules its schemas
 # cannot express, so a correct server gives them to schema-valid requests:
 #   422  capability rules per vehicle class (doc 03 §11): `QuoteInputs` is one schema for all
 #        classes, so a valid body may be an unsupported combination, carry a field the class does
-#        not offer, or name a tariff that is missing (OPS-03 rule 4 asserts this 422)
+#        not offer, or name a tariff that is missing. Tolerated here only: scenarios.mjs sends
+#        each combination a class excludes and requires 422 `unsupported_combination`
 #   429  the rate limiter, documented on every operation
 #   409  a quote not in a state that allows the request (PDF, convert)
 #   410  a shared link that is over

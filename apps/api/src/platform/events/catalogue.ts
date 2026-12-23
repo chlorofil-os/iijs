@@ -47,6 +47,11 @@ export const EVENT_SCHEMAS = {
   PayoutBatchApproved: z.object({ name: z.literal("PayoutBatchApproved"), batchId: id }),
   /** COM-05 → AP-13, COM-06. */
   PayoutPaid: z.object({ name: z.literal("PayoutPaid"), batchId: id, partnerId: id }),
+  /**
+   * COM-05 → COM-04, AP-13. Payload of doc 18 COM-05 behaviour 9 (`{batchId, partnerId, amount}`):
+   * `amount` is the reversed `total_payable_amount`, a fact about the batch, not PII.
+   */
+  PayoutReversed: z.object({ name: z.literal("PayoutReversed"), batchId: id, partnerId: id, amount }),
   /** QUO-02 → QUO-03. */
   QuoteSaved: z.object({ name: z.literal("QuoteSaved"), quoteId: id, ownerUserId: id }),
   /** TAR-01 → TAR-04. */

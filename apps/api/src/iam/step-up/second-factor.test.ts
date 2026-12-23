@@ -75,7 +75,7 @@ const codeAt = (secret: string, step = 0): string => totpCode(secret, totpCounte
  * Waits out the last seconds of a time step: a code of the previous step stops being accepted
  * when the next step begins, so a boundary between making a code and verifying it fails the test.
  */
-async function awayFromStepEdge(margin = 5): Promise<void> {
+async function awayFromStepEdge(margin = 2): Promise<void> {
   const into = (Date.now() / 1000) % TOTP_STEP_SECONDS;
   if (into > TOTP_STEP_SECONDS - margin) await new Promise((resolve) => setTimeout(resolve, (TOTP_STEP_SECONDS - into) * 1000 + 50));
 }

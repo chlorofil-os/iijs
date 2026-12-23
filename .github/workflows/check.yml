@@ -56,14 +56,12 @@ jobs:
           node-version: 24
 
       - name: Install
-        # npm install, not npm ci: the runner resolves package-lock.json after a dependency change
-        # (here the exceljs overrides), and the resolved lockfile is kept as an artifact to commit.
-        # npm keeps locked versions on install; the update re-resolves the audited packages within
-        # their ranges and the exceljs overrides.
+        # npm keeps a locked version even when a range or an override no longer allows it, so the
+        # audited packages leave the lockfile first and npm install resolves them again.
         run: |
+          node -e 'const fs=require("fs");const l=JSON.parse(fs.readFileSync("package-lock.json"));for(const k of Object.keys(l.packages))if(/(^|\/)node_modules\/(vite|unzipper|uuid)$/.test(k))delete l.packages[k];fs.writeFileSync("package-lock.json",JSON.stringify(l,null,2)+"\n")'
           npm install --no-audit --no-fund
-          npm update vite unzipper uuid semver --no-audit --no-fund
-          npm ls vite unzipper uuid --all | grep -E 'vite@|unzipper@|uuid@' | sort -u
+          npm ls vite unzipper uuid @chlorofil-os/core --all | grep -E 'vite@|unzipper@|uuid@|chlorofil-os/core@' | sort -u || true
 
       - name: Keep the resolved lockfile
         uses: actions/upload-artifact@v4

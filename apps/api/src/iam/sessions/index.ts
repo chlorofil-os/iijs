@@ -1,6 +1,7 @@
 // IAM-04 sessions: public interface (specs/16 "## IAM-04"). One revocation point and device list
 // for cookie and bearer sessions: `issueSession`, `revokeSession`, `revokeAllForUser`,
-// `raiseAuthLevel`, `markStepUp` (createSessions), `authenticateRequest` and the CSRF verifier
+// `raiseAuthLevel`, `markStepUp` (createSessions), `authenticateRequest`, the lookups that are no
+// user activity (`sessionWithoutActivity`, `principalOfSession`, for WS-03) and the CSRF verifier
 // (createAuthenticator), `rotateRefresh` (createRefresh); routes `POST /auth/refresh`,
 // `POST /auth/logout`, `GET /auth/sessions`, `DELETE /auth/sessions/{id}`; the declared port
 // `PrincipalEnricher`; the `iam.sessions` purger; handlers of `UserDisabled`, `UserAnonymised`,

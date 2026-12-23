@@ -5,7 +5,7 @@
 // Built so far: AP-01 config, AP-02 db, AP-05 http, AP-06 crypto, AP-07 audit, AP-08 jobs,
 // AP-09 storage, AP-10 documents, AP-11 settings, AP-13 notify, AP-14 pdf, AP-15 observability,
 // AP-16 events, AP-18 authz, AP-20 housekeeping (wiring/platform.ts), IAM-01 to IAM-05,
-// IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-07
+// IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-03 stream, WS-07
 // directory) at `/api/chlorofil`. Ports of units not built yet have interim implementations
 // below, each marked.
 import { createPartnerEnricher } from "./partners/partners/index.js";
@@ -32,6 +32,8 @@ import { CSRF_HEADER } from "./platform/http/index.js";
 import type { WorkspaceAccess } from "./workspace/store/index.js";
 import { DOCUMENT_LIMITS, createStoreHandlers, createWorkspaceRepository } from "./workspace/store/index.js";
 import { createSyncHandlers } from "./workspace/sync/index.js";
+import { STREAM_MAX_SECONDS, createStreamService, createStreamTickets, registerStreamRoutes, revalidateWith } from "./workspace/stream/index.js";
+import type { StreamService } from "./workspace/stream/index.js";
 import { CONTRACT_BASE, contractRoutes, mountContractSurface } from "./wiring/contract.js";
 import { buildPlatform } from "./wiring/platform.js";
 import type { PlatformOptions, PlatformUnits } from "./wiring/platform.js";
@@ -81,6 +83,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
   let app: App | undefined;
   let platform: PlatformUnits | undefined;
   let started = false;
+  /** WS-03 open streams (web role), ended on stop so the listener can close. */
+  let streams: StreamService | undefined;
 
   try {
     // Tiers 1–4 of the platform: constructed only, no I/O (queues are defined, not created).
@@ -123,10 +127,10 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       const store = createStoreHandlers({ repository, access, basePath: CONTRACT_BASE });
       const directory = createDirectoryHandlers({
         repository, access, basePath: CONTRACT_BASE,
-        capabilities: { levels: ["L0", "L1", "L2"], auth: [
+        capabilities: { levels: ["L0", "L1", "L2", "L3"], auth: [
           { type: "cookie", loginUrl: "/sign-in", cookieName: SESSION_COOKIE, csrf: { cookie: CSRF_COOKIE, header: CSRF_HEADER } },
           { type: "bearer" },
-        ] },
+        ], features: { streamTicket: true }, streamMaxSeconds: STREAM_MAX_SECONDS },
         ports: {
           list: caller => db.withTransaction(caller.actor, tx => listFor(tx, caller, new Map())),
           ensure: async caller => {
@@ -141,10 +145,17 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         },
       });
       const sync = createSyncHandlers({ repository, access });
+      // WS-03: the L3 stream over the WS-02 change feed, sessions re-validated through IAM-04
+      // (by id, never sliding the idle expiry); stream tickets in the database every node shares.
+      const stream = createStreamService({
+        repository, access, revalidate: revalidateWith(iam.authenticator), tickets: createStreamTickets(db),
+      });
+      streams = stream;
       await mountContractSurface(app.server, {
         iam,
         bodyLimit: CONTRACT_BODY_LIMIT,
         routes: contractRoutes({ directory, store, sync }),
+        mount: (scope, csrf) => registerStreamRoutes(scope, { stream, authenticator: iam.authenticator, csrf }),
       });
 
       // Public routes outside /api/v1: the manifest at the site root, the fs storage download.
@@ -196,6 +207,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       // Stops accepting connections and waits for the in-flight requests, then drains the jobs
       // (running handlers finish), closes the PDF browser, then the pools.
       try {
+        // A hijacked stream response is never "in flight" to Fastify; end them first.
+        streams?.closeAll();
         await built.server.close();
       } finally {
         try {

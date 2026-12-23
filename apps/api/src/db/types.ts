@@ -2443,6 +2443,33 @@ export interface WorkspaceMutations {
   workspace_id: string;
 }
 
+export interface WorkspaceStreamTickets {
+  /**
+   * UTC instant after which the ticket opens nothing (issued_at plus STREAM_TICKET_SECONDS).
+   */
+  expires_at: string;
+  /**
+   * UTC instant the ticket was issued; set by the database default.
+   */
+  issued_at: Generated<string>;
+  /**
+   * IAM-04 session (iam.sessions.session_id, by id only) the ticket was issued under; the stream re-validates this session.
+   */
+  session_id: string;
+  /**
+   * Primary key: SHA-256 (lower-case hex) of the ticket; the ticket itself (32 random bytes) is only ever sent to the client.
+   */
+  ticket_hash: string;
+  /**
+   * User (iam.users.user_id, by id only) of that session; the redeem refuses a ticket whose session now names another user.
+   */
+  user_id: string;
+  /**
+   * Workspace the ticket opens a stream of (workspace.workspaces); the rows go with the workspace.
+   */
+  workspace_id: string;
+}
+
 export interface WorkspaceTombstones {
   /**
    * Id of the deleted card: root or a lower-case UUID.
@@ -2568,6 +2595,7 @@ export interface DB {
   "workspace.cards": WorkspaceCards;
   "workspace.deleted_workspaces": WorkspaceDeletedWorkspaces;
   "workspace.mutations": WorkspaceMutations;
+  "workspace.stream_tickets": WorkspaceStreamTickets;
   "workspace.tombstones": WorkspaceTombstones;
   "workspace.workspaces": WorkspaceWorkspaces;
 }

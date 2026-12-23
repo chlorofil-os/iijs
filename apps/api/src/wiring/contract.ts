@@ -30,6 +30,12 @@ export interface ContractSurfaceOptions {
   routes: readonly ContractRoute[];
   /** Raw body cap; the handler enforces the exact document limit itself. */
   bodyLimit: number;
+  /**
+   * Routes that take over the reply (WS-03 L3 stream and its ticket), registered on the same
+   * scope so they share its prefix, body parser and problem error handler. `csrf` is the AP-05
+   * check the table routes run.
+   */
+  mount?: (scope: FastifyInstance, csrf: (request: FastifyRequest) => Promise<void>) => void;
 }
 
 /**
@@ -181,6 +187,7 @@ export async function mountContractSurface(server: FastifyInstance, options: Con
           },
         });
       }
+      options.mount?.(scope, csrf);
     },
     { prefix: CONTRACT_BASE },
   );

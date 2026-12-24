@@ -119,12 +119,15 @@ describe("WS-03 stream routes", () => {
     await push(CARD_A);
     await push(CARD_B);
     const all = await app.inject({ method: "GET", url: `/workspaces/${WS}/sync/stream?lastEventId=0`, headers: { authorization: TOKEN } });
-    const ids = [...all.body.matchAll(/^id: (\d+)$/gm)].map((m) => m[1]);
-    expect(ids).toHaveLength(2);
+    // Every change after 0: the root of setup(), then A, then B. The gap is what follows A's id.
+    const events = all.body.split("\n\n").filter((block) => /^id: \d+$/m.test(block));
+    const idOf = (card: string) => /^id: (\d+)$/m.exec(events.find((block) => block.includes(`"subject":"${card}"`)) ?? "")?.[1];
+    expect(events).toHaveLength(3);
+    expect(idOf(CARD_A)).toBeDefined();
     const gap = await app.inject({
       method: "GET",
       url: `/workspaces/${WS}/sync/stream?lastEventId=0`,
-      headers: { authorization: TOKEN, "last-event-id": ids[0] ?? "" },
+      headers: { authorization: TOKEN, "last-event-id": idOf(CARD_A) ?? "" },
     });
     expect(gap.body).toContain(`"subject":"${CARD_B}"`);
     expect(gap.body).not.toContain(`"subject":"${CARD_A}"`);

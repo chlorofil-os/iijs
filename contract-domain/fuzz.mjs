@@ -80,6 +80,14 @@ export const FRAMEWORK_OPERATIONS = {
   "POST /workspaces/{ws}/cards/{id}/move": "moveCard",
   "GET /workspaces/{ws}/sync/pull": "syncPull",
   "POST /workspaces/{ws}/sync/push": "syncPush",
+  "GET /workspaces/{ws}/cards/{id}/permissions": "getEffectivePermissions",
+  "GET /workspaces/{ws}/cards/{id}/grants": "listGrants",
+  "POST /workspaces/{ws}/cards/{id}/grants": "createGrant",
+  "DELETE /workspaces/{ws}/cards/{id}/grants/{grantId}": "deleteGrant",
+  "GET /workspaces/{ws}/cards/{id}/links": "listLinkTokens",
+  "POST /workspaces/{ws}/cards/{id}/links": "createLinkToken",
+  "DELETE /workspaces/{ws}/cards/{id}/links/{linkId}": "revokeLinkToken",
+  "POST /links/{token}": "redeemLinkToken",
 };
 
 const here = dirname(fileURLToPath(import.meta.url));

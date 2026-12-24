@@ -47,7 +47,7 @@ start_api() {
     node apps/api/scripts/dev.mjs > "$scratch/$name.log" 2>&1 &
   local pid=$!
   pids+=("$pid")
-  for _ in $(seq 1 100); do
+  for _ in $(seq 1 300); do
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     if curl -fsS "$url/readyz" >/dev/null 2>&1; then return 0; fi
     sleep 0.2

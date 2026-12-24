@@ -116,7 +116,7 @@ export const COMPREHENSIVE_CHAIN: Readonly<Record<VehicleClass, readonly Step[]>
 
 /** The chain for liability only: no zone and no insured value (quote-flow-rules §2.1). */
 export const LIABILITY_CHAIN: Readonly<Record<VehicleClass, readonly Step[]>> = Object.fromEntries(
-  CLASSES.map((cls) => [
+  CLASSES.map((cls): [VehicleClass, readonly Step[]] => [
     cls,
     COMPREHENSIVE_CHAIN[cls]
       .filter(([path]) => path !== "inputs.zone" && path !== "inputs.insured_value")

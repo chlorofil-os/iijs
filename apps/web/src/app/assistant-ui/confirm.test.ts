@@ -6,7 +6,7 @@ import { type CommandRegistry, type ConfirmRequest, isRefusal, type JsonValue, T
 import type { AssistantEvent } from "@chlorofil-os/core/assistant/provider.js";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
-import { defaultQuoteData } from "../types/quoting/quote";
+import { defaultQuoteData } from "../types/quoting";
 import { dryRun, erasedPaths, namedPaths } from "./confirm";
 import { EVAL_CASES } from "./evals/cases";
 import { expectedCalls } from "./evals/score";

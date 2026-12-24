@@ -22,9 +22,7 @@ import {
   type JsonValue,
 } from "@chlorofil-os/core";
 import { tf } from "../strings";
-import { clientType } from "../types/quoting/client";
-import { quoteType } from "../types/quoting/quote";
-import { vehicleType } from "../types/quoting/vehicle";
+import { clientType, quoteType, vehicleType } from "../types/quoting";
 import { FIGURE_KEYS } from "./tools";
 
 /** The card types whose actions are on the allow-list, by type name. */

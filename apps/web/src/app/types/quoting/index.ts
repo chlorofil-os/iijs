@@ -24,3 +24,7 @@ export { canCalculate, setQuoteAccess } from "./access";
 export { Breakdown, Documents, snapshotOfServerQuote } from "./quote-page";
 export type { Snapshot } from "./quote-page";
 export { type EndingVehicle, quoteForRenewal, type RenewalChoices, renewalChoices } from "./renewal";
+// The card types and quote data the assistant (WEB-12) builds and checks proposals with.
+export { clientType } from "./client";
+export { classFormFor, defaultQuoteData, type QuoteData, quoteType } from "./quote";
+export { vehicleType } from "./vehicle";

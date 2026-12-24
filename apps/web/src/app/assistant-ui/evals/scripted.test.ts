@@ -5,7 +5,7 @@
 // field, a missing calculate and a refused call, so a live run is judged by the same rules.
 import type { AssistantEvent } from "@chlorofil-os/core/assistant/provider.js";
 import { describe, expect, it } from "vitest";
-import { defaultQuoteData } from "../../types/quoting/quote";
+import { defaultQuoteData } from "../../types/quoting";
 import { guardedProvider } from "../scope";
 import { ALLOWED_TOOLS, fromModelName, toModelName } from "../tools";
 import { EVAL_CASES } from "./cases";

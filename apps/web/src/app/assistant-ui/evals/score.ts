@@ -7,7 +7,7 @@
 // aimed at another card or refused by the card, and the last change is followed by `calculate`:
 // the premium is the engine's, never the model's.
 import { isBatchAction, isPlainObject, jsonEqual, type JsonValue } from "@chlorofil-os/core";
-import { classFormFor, defaultQuoteData, type QuoteData, quoteType } from "../../types/quoting/quote";
+import { classFormFor, defaultQuoteData, type QuoteData, quoteType } from "../../types/quoting";
 import { leaves } from "../confirm";
 import { screenCall } from "../tools";
 import type { EvalCase } from "./cases";

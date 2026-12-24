@@ -450,6 +450,6 @@ describe("AP-20 housekeeping: summary row and registration", () => {
     expect(() => housekeeping.registerPurger({ name: "", schedule: "0 * * * *", run })).toThrow(HousekeepingError);
     expect(() => housekeeping.registerPurger({ name: "hourly", schedule: "hourly", run })).toThrow(HousekeepingError);
     expect(() => housekeeping.registerPurger({ name: "short", schedule: "0 * *", run })).toThrow(HousekeepingError);
-    expect([...queues.keys()]).toEqual(["housekeeping.sweep.iam.sessions"]);
+    expect([...queues.keys()]).toEqual([SUMMARY_QUEUE, "housekeeping.sweep.iam.sessions"]);
   });
 });

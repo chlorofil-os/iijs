@@ -146,3 +146,23 @@ assert.deepEqual(replay, discounted);
 await maker("PATCH", "/insurers/" + insurer_id, { is_active: false });
 assert.equal((await member("GET", bundle + date)).insurer_overrides[insurer_id], undefined);
 console.log("Guideline locks, mixed insurer defaults, historical replay and inactive insurers passed");
+
+// TAR-01 (specs/17 LLD "Tests"): two publishes over the same dates at once. Both commit here, so this runs only
+// in the disposable database; the publishes are serialised by the timeline lock and the one that comes second
+// meets the first as the open card it would overlap (the exclusion constraint is the backstop).
+const race = "2032-01-01";
+const racers = [];
+for (const suffix of ["A", "B"]) {
+  const card = await maker("POST", cards, { rate_card_code: "RC-E2E-RACE-" + suffix }, 201);
+  await maker("POST", cards + "/" + card.id + "/import", upload(rows));
+  await maker("POST", cards + "/" + card.id + "/validate", {});
+  racers.push(card);
+}
+const raced = await Promise.allSettled(racers.map(card => checker("POST", cards + "/" + card.id + "/publish", { valid_from: race })));
+assert.equal(raced.filter(r => r.status === "fulfilled").length, 1);
+const lost = raced.find(r => r.status === "rejected");
+assert.match(String(lost?.reason?.message), / 409 validity_overlap /);
+const winner = raced.find(r => r.status === "fulfilled").value;
+assert.equal((await maker("GET", cards + "/" + rate.id)).valid_to, race);
+assert.equal((await maker("GET", cards + "/published?on=" + race)).id, winner.id);
+console.log("Concurrent publishes over the same dates: one published, one refused");

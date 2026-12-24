@@ -54,9 +54,9 @@ async function rolledBack<T>(work: (tx: Db) => Promise<T>): Promise<T> {
 }
 
 /** A statement expected to fail, under a savepoint so the enclosing transaction goes on. */
-async function refused(work: () => Promise<unknown>): Promise<unknown> {
+async function refused(work: (savepoint: Db) => Promise<unknown>): Promise<unknown> {
   try {
-    await db.withTransaction(actor, async () => { await work(); });
+    await db.withTransaction(actor, async (savepoint) => { await work(savepoint); });
   } catch (error) {
     return error;
   }
@@ -167,12 +167,12 @@ describe("frozen content", () => {
       const band = current.content.bands[0];
       if (band === undefined) throw new Error("the seeded card has no bands");
       // tariff.assert_rate_card_draft(): restrict_violation on insert, update and delete.
-      const insert = await refused(() => sql`insert into tariff.bands (rate_card_id, vehicle_class_code, band_kind, band_code, lower_bound, upper_bound)
-        values (${card.rateCardId}::uuid, ${band.vehicle_class_code}, ${band.band_kind}, ${"T01-" + band.band_code}, 0, null)`.execute(tx));
+      const insert = await refused((t) => sql`insert into tariff.bands (rate_card_id, vehicle_class_code, band_kind, band_code, lower_bound, upper_bound)
+        values (${card.rateCardId}::uuid, ${band.vehicle_class_code}, ${band.band_kind}, ${"T01-" + band.band_code}, 0, null)`.execute(t));
       expect(insert).toMatchObject({ code: "23001" });
-      const update = await refused(() => sql`update tariff.own_damage_rates set rate_percent = rate_percent where rate_card_id = ${card.rateCardId}::uuid`.execute(tx));
+      const update = await refused((t) => sql`update tariff.own_damage_rates set rate_percent = rate_percent where rate_card_id = ${card.rateCardId}::uuid`.execute(t));
       expect(update).toMatchObject({ code: "23001" });
-      const remove = await refused(() => sql`delete from tariff.tax_rules where rate_card_id = ${card.rateCardId}::uuid`.execute(tx));
+      const remove = await refused((t) => sql`delete from tariff.tax_rules where rate_card_id = ${card.rateCardId}::uuid`.execute(t));
       expect(remove).toMatchObject({ code: "23001" });
     });
   });
@@ -181,7 +181,7 @@ describe("frozen content", () => {
     await rolledBack(async (tx) => {
       await expect(service.importContent(tx, current.id, csvOf(current.content), maker))
         .rejects.toMatchObject({ code: "card_not_draft", status: 409 });
-      const remove = await refused(() => sql`delete from tariff.parameters where rate_card_id = ${current.id}::uuid`.execute(tx));
+      const remove = await refused((t) => sql`delete from tariff.parameters where rate_card_id = ${current.id}::uuid`.execute(t));
       expect(remove).toMatchObject({ code: "23001" });
     });
   });
@@ -350,8 +350,8 @@ describe("publish", () => {
       await service.publishCard(tx, first.rateCardId, SUCCESSOR_FROM, checker);
       await expect(service.publishCard(tx, second.rateCardId, SUCCESSOR_FROM, checker)).rejects.toMatchObject({ code: "validity_overlap", status: 409 });
       // A writer that skipped the service check still cannot overlap: ex_cards_published_no_overlap.
-      const overlap = await refused(() => sql`update tariff.cards set status = 'published', valid_during = daterange(${SUCCESSOR_FROM}::date, null),
-        approved_by_user_id = ${checker.userId}::uuid where rate_card_id = ${second.rateCardId}::uuid`.execute(tx));
+      const overlap = await refused((t) => sql`update tariff.cards set status = 'published', valid_during = daterange(${SUCCESSOR_FROM}::date, null),
+        approved_by_user_id = ${checker.userId}::uuid where rate_card_id = ${second.rateCardId}::uuid`.execute(t));
       const name = (overlap as { constraintName?: string; constraint?: string });
       expect(name.constraintName ?? name.constraint).toBe("ex_cards_published_no_overlap");
     });

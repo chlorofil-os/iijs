@@ -1,6 +1,6 @@
 // TAR-01 to TAR-03. A single publication path applies the same maker/checker,
 // validation, locking, audit and event requirements to all tariff documents.
-import { TariffFormatError, type ValidationReport } from "@calc-v2/calc-core";
+import { TariffFormatError, type Finding, type ValidationReport } from "@calc-v2/calc-core";
 import { sql } from "kysely";
 import { z } from "zod";
 import { audit } from "../../platform/audit/index.js";
@@ -13,20 +13,23 @@ import { cardErrors, cardNotDraft, cardNotValidated, checksumMismatch, idParam, 
   splitFindings, todayIst } from "./common.js";
 import { byId, families, freeze, headers, publish, timeline, type Family, type Header } from "./headers.js";
 
-export { batches, idParam, todayIst } from "./common.js";
+export { batches, cardErrors, idParam, todayIst } from "./common.js";
 export { byId, headers, timeline, type Header } from "./headers.js";
 
 export interface TariffDeps { db: Database; events: Events }
 export const code = z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9./_-]*$/);
 export const source = z.string().trim().min(1).max(300).optional();
 
-interface Lifecycle<T> {
+export interface Lifecycle<T> {
   kind: Family;
   schema: z.ZodType<T>;
   create(tx: Db, input: T, maker: string): Promise<string>;
   content(tx: Db, doc: Header): Promise<object>;
   review(tx: Db, doc: Header, on: string): Promise<{ report: ValidationReport; canonical: string }>;
 }
+
+/** The LLD's report: errors block, warnings never do; the checksum only when there is no error. */
+export interface Review { errors: Finding[]; warnings: Finding[]; checksum?: string }
 
 export function transaction<T>(db: Database, actor: Actor, work: (tx: Db) => Promise<T>, publishing = false) {
   return cardErrors(() => db.withTransaction(actor, async tx => {
@@ -42,20 +45,63 @@ export async function draft(tx: Db, kind: Family, id: string) {
   return doc;
 }
 
-async function review<T>(tx: Db, lifecycle: Lifecycle<T>, doc: Header, on: string) {
+/** The report of a card's content; a malformed card is `validation_failed`. */
+async function reviewOf<T>(tx: Db, lifecycle: Lifecycle<T>, doc: Header, on: string): Promise<Review> {
   try {
     const { report, canonical } = await lifecycle.review(tx, doc, on);
     const { errors, warnings } = splitFindings(report.findings);
-    if (errors.length) {
-      const fields: Record<string, string[]> = Object.create(null);
-      for (const issue of errors) (fields[[issue.table, issue.key].filter(Boolean).join(".") || "content"] ??= []).push(issue.message);
-      throw problem("validation_failed", { errors: fields });
-    }
-    return { errors, warnings, checksum: sha256(canonical) };
+    return errors.length ? { errors, warnings } : { errors, warnings, checksum: sha256(canonical) };
   } catch (error) {
     if (error instanceof TariffFormatError) throw problem("validation_failed", { errors: { content: [error.message] } });
     throw error;
   }
+}
+
+/** A report with errors as the `validation_failed` problem (422) of the HTTP surface. */
+function refuseErrors(result: Review): Review & { checksum: string } {
+  if (result.errors.length || result.checksum === undefined) {
+    const fields: Record<string, string[]> = Object.create(null);
+    for (const issue of result.errors) (fields[[issue.table, issue.key].filter(Boolean).join(".") || "content"] ??= []).push(issue.message);
+    throw problem("validation_failed", { errors: fields });
+  }
+  return { ...result, checksum: result.checksum };
+}
+
+/**
+ * Validates a draft (TAR-01 behaviour 5): with any error the card stays a draft and the report is returned;
+ * without, the checksum is stored and the card becomes `validated`. Warnings are returned, never stored.
+ */
+export async function validateDraft<T>(tx: Db, lifecycle: Lifecycle<T>, id: string): Promise<Review> {
+  const kind = lifecycle.kind;
+  const doc = await draft(tx, kind, id);
+  const result = await reviewOf(tx, lifecycle, doc, todayIst());
+  if (result.checksum === undefined) return result;
+  await freeze(tx, kind, doc, result.checksum);
+  await audit(tx, { action: kind + "_validated", entityType: kind, entityId: doc.id,
+    metadata: { checksum: result.checksum, warnings: result.warnings.length } });
+  return result;
+}
+
+/**
+ * Publishes a validated card (TAR-01 behaviour 8) under the exclusive timeline lock: validated only, the checker
+ * is not the maker, the checksum is taken again and compared, an open predecessor is closed at `validFrom`, then
+ * the audit entry and the event. The step-up and the role are the route's guards.
+ */
+export async function publishValidated<T>(tx: Db, events: Events, lifecycle: Lifecycle<T>, id: string, userId: string,
+  validFrom: string, validTo?: string): Promise<Header> {
+  const kind = lifecycle.kind;
+  await timeline(tx, true);
+  const doc = await byId(tx, kind, id, true);
+  if (doc.status !== "validated") throw cardNotValidated();
+  if (doc.created_by_user_id === userId) throw makerCheckerViolation();
+  if (validTo && validTo <= validFrom) throw problem("validation_failed", { errors: { valid_to: ["Must follow valid_from"] } });
+  const result = refuseErrors(await reviewOf(tx, lifecycle, doc, validFrom));
+  if (doc.checksum !== result.checksum) throw checksumMismatch();
+  const published = await publish(tx, kind, doc, validFrom, validTo, userId);
+  await audit(tx, { action: kind + "_published", entityType: kind, entityId: doc.id,
+    metadata: { checksum: doc.checksum, valid_from: validFrom, valid_to: validTo ?? null } });
+  await announce(events, tx, kind, doc, validFrom, doc.checksum);
+  return published;
 }
 
 async function announce(events: Events, tx: Db, kind: Family, doc: Header, validFrom: string, checksum: string) {
@@ -106,30 +152,13 @@ export function lifecycleRoutes<T>({ db, events }: TariffDeps, lifecycle: Lifecy
       }) }),
     route({ method: "POST", path: detail + "/validate", access: accessFor("POST", detail + "/validate"),
       body: z.object({}),
-      handler: ({ request, params }) => transaction(db, actorOf(request), async tx => {
-        const doc = await draft(tx, kind, idParam(params));
-        const result = await review(tx, lifecycle, doc, todayIst());
-        await freeze(tx, kind, doc, result.checksum);
-        await audit(tx, { action: kind + "_validated", entityType: kind, entityId: doc.id,
-          metadata: { checksum: result.checksum, warnings: result.warnings.length } });
-        return result;
-      }) }),
+      handler: ({ request, params }) => transaction(db, actorOf(request), async tx =>
+        refuseErrors(await validateDraft(tx, lifecycle, idParam(params)))) }),
     route({ method: "POST", path: detail + "/publish", access: accessFor("POST", detail + "/publish"),
       stepUp: "rate_card_publish", body: kind === "insurer_override" ? bounded : open,
       handler: ({ request, params, body }) => transaction(db, actorOf(request), async tx => {
-        const doc = await byId(tx, kind, idParam(params), true);
-        const userId = principalOf(request).userId;
-        if (doc.status !== "validated") throw cardNotValidated();
-        if (doc.created_by_user_id === userId) throw makerCheckerViolation();
         const { valid_from, valid_to } = body as z.infer<typeof bounded>;
-        if (valid_to && valid_to <= valid_from) throw problem("validation_failed", { errors: { valid_to: ["Must follow valid_from"] } });
-        const result = await review(tx, lifecycle, doc, valid_from);
-        if (doc.checksum !== result.checksum) throw checksumMismatch();
-        const published = await publish(tx, kind, doc, valid_from, valid_to, userId);
-        await audit(tx, { action: kind + "_published", entityType: kind, entityId: doc.id,
-          metadata: { checksum: doc.checksum, valid_from, valid_to: valid_to ?? null } });
-        await announce(events, tx, kind, doc, valid_from, doc.checksum);
-        return published;
+        return publishValidated(tx, events, lifecycle, idParam(params), principalOf(request).userId, valid_from, valid_to);
       }, true) }),
   ];
 }

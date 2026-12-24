@@ -23,6 +23,7 @@ import { createDb } from "../../platform/db/index.js";
 import type { Database, Db } from "../../platform/db/index.js";
 import type { DomainEvent, Events } from "../../platform/events/index.js";
 import { createApp, problem } from "../../platform/http/index.js";
+import { appConfig, createSettings } from "../../platform/settings/index.js";
 import { createMethodPolicies } from "../method-policies/index.js";
 import { createSessions } from "../sessions/index.js";
 import type { Sessions } from "../sessions/index.js";
@@ -176,11 +177,22 @@ describe("consents", () => {
   it("records the consent of a registration as the authentication actor, under the notice version in force", async () => {
     const me = await person();
     // IAM-05 calls it in the sign-up transaction, whose actor is `authentication` (0046 lets it insert).
-    await db.withTransaction({ kind: "authentication" }, (trx) => privacy.recordRegistrationConsent(trx, me.principal.userId));
-    await db.withTransaction({ kind: "authentication" }, (trx) => privacy.recordRegistrationConsent(trx, me.principal.userId));
+    for (let i = 0; i < 2; i += 1) {
+      const record = await privacy.prepareRegistrationConsent();
+      await db.withTransaction({ kind: "authentication" }, (trx) => record(trx, me.principal.userId));
+    }
     expect((await consentRows(me.principal.userId)).map((row) => [row.purpose, row.notice_version, row.withdrawn_at])).toEqual([
       [REGISTRATION_CONSENT_PURPOSE, "7", null],
     ]);
+  });
+
+  it("records the consent of a registration when the notice version is not cached yet", async () => {
+    const me = await person();
+    const settings = createSettings(db);
+    const real = createPrivacy({ db, users, noticeVersion: async () => (await settings.getSetting(appConfig)).notice_version });
+    const record = await real.prepareRegistrationConsent();
+    await db.withTransaction({ kind: "authentication" }, (trx) => record(trx, me.principal.userId));
+    expect((await consentRows(me.principal.userId)).map((row) => row.notice_version)).toEqual([(await settings.getSetting(appConfig)).notice_version]);
   });
 
   it("refuses a malformed purpose and an empty notice version", async () => {

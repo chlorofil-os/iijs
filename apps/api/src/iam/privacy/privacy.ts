@@ -56,9 +56,10 @@ export interface Privacy {
   withdrawConsent(trx: Db, userId: string, purpose: string): Promise<void>;
   /**
    * Behaviour 1: the consent captured at registration, to `REGISTRATION_CONSENT_PURPOSE` under the notice version in
-   * force (from the settings). AP-00 hands it to IAM-05, which calls it in the sign-up transaction.
+   * force (from the settings). Call it outside a transaction, as it reads the settings; the function it answers records
+   * the consent in the sign-up transaction. AP-00 hands it to IAM-05.
    */
-  recordRegistrationConsent(trx: Db, userId: string): Promise<void>;
+  prepareRegistrationConsent(): Promise<(trx: Db, userId: string) => Promise<void>>;
   /**
    * Behaviour 2: every registered `Anonymiser`, then `iam.users.status = 'anonymised'` with the
    * identifiers replaced in place (the row is kept); the trigger of 0002 revokes sessions,
@@ -126,8 +127,9 @@ export function createPrivacy(deps: PrivacyDeps): Privacy {
     recordConsent,
     withdrawConsent,
 
-    async recordRegistrationConsent(trx, userId) {
-      await recordConsent(trx, userId, REGISTRATION_CONSENT_PURPOSE, (await noticeVersion?.()) ?? DEFAULT_NOTICE_VERSION);
+    async prepareRegistrationConsent() {
+      const version = (await noticeVersion?.()) ?? DEFAULT_NOTICE_VERSION;
+      return (trx, userId) => recordConsent(trx, userId, REGISTRATION_CONSENT_PURPOSE, version);
     },
 
     async anonymiseUser(trx, userId) {

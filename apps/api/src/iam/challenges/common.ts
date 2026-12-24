@@ -39,6 +39,9 @@ export interface SignedIn {
   secondFactorRequired: boolean;
 }
 
+/** Records what belongs to a new account, in the transaction that creates it. */
+export type RegistrationRecorder = (trx: Db, userId: string) => Promise<void>;
+
 export interface ChallengesDeps {
   db: Database;
   crypto: Pick<Crypto, "hmac" | "sha256" | "randomOtp" | "randomToken" | "timingSafeEqual">;
@@ -52,10 +55,11 @@ export interface ChallengesDeps {
   publicOrigin: string;
   log: Pick<Logger, "error">;
   /**
-   * Called in the sign-up transaction (actor `authentication`) once a user has registered with an OTP, so the
-   * consent of IAM-10 behaviour 1 commits with the account. IAM-05 may not import IAM-10: AP-00 hands it in.
+   * Called before the sign-up transaction opens, where it may read settings. The function it answers runs in that
+   * transaction (actor `authentication`) once a user has registered with an OTP, so the consent of IAM-10
+   * behaviour 1 commits with the account. IAM-05 may not import IAM-10: AP-00 hands it in.
    */
-  onRegistered?: (trx: Db, userId: string) => Promise<void>;
+  prepareRegistration?: () => Promise<RegistrationRecorder>;
 }
 
 export type ChallengeErrorCode = "invalid_credentials" | "challenge_expired" | "too_many_attempts" | "same_browser_required" | "session_expired";

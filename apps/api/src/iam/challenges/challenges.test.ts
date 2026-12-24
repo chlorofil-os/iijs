@@ -77,9 +77,12 @@ beforeAll(async () => {
     emailOtpEnabled: async () => emailOtp,
     publicOrigin: "http://localhost:3000",
     log: { error: () => undefined },
-    onRegistered: async (trx, userId) => {
-      const row = await trx.selectFrom("iam.users").select("user_id").where("user_id", "=", userId).executeTakeFirst();
-      registered.push({ userId, inTransaction: row !== undefined });
+    prepareRegistration: async () => {
+      await db.withTransaction({ kind: "system" }, (trx) => trx.selectFrom("platform.settings").select("setting_key").limit(1).execute());
+      return async (trx, userId) => {
+        const row = await trx.selectFrom("iam.users").select("user_id").where("user_id", "=", userId).executeTakeFirst();
+        registered.push({ userId, inTransaction: row !== undefined });
+      };
     },
   });
   admin = (await addUser("active", { email: email() }, ["super_admin"])).userId;

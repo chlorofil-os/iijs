@@ -1,6 +1,6 @@
 // AP-00 wiring: identity and access (IAM-01 to IAM-05, IAM-08 to IAM-10, the development sign-in). Builds the IAM
 // units in dependency order (doc 14 §8) and hands their ports to the lower units:
-//  - IAM-10 `recordRegistrationConsent` → IAM-05 `onRegistered`;
+//  - IAM-10 `prepareRegistrationConsent` → IAM-05 `prepareRegistration`;
 //  - IAM-04 `authenticateRequest` → AP-18 `PrincipalResolver`;
 //  - IAM-04 CSRF verifier → AP-05 `CsrfVerifier`;
 //  - IAM-09 step-up guard → AP-05 `RouteGuards.stepUp`.
@@ -139,7 +139,7 @@ export async function buildIam(config: Config, db: Database, options: IamOptions
     emailOtpEnabled: () => options.settings.getSetting(emailOtpEnabled),
     publicOrigin: config.http.publicOrigin,
     log: logger,
-    onRegistered: (trx, userId) => privacy.recordRegistrationConsent(trx, userId),
+    prepareRegistration: () => privacy.prepareRegistrationConsent(),
   });
   const factors = createSecondFactors({
     db,

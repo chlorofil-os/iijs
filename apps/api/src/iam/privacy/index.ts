@@ -1,6 +1,6 @@
 // IAM-10 privacy: public interface (specs/16 "## IAM-10"; doc 08 §4; NFR-5, FR-A5). DPDP
 // readiness: the consent log `iam.consents` (`recordConsent`, `withdrawConsent`, and
-// `recordRegistrationConsent`, which AP-00 hands to IAM-05 as `onRegistered`), the data export
+// `prepareRegistrationConsent`, which AP-00 hands to IAM-05 as `prepareRegistration`), the data export
 // (`exportUserData`, a merge of every registered `DataExporter`) and deletion by anonymisation
 // (`anonymiseUser`, which calls every registered `Anonymiser`); routes `DELETE /me`, `GET /me/export`
 // and `DELETE /me/consents/:purpose`; event `UserAnonymised`. The ports are declared here and

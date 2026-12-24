@@ -12,7 +12,7 @@ import { DuplicateContactError, normaliseMobile } from "../users/index.js";
 import type { User } from "../users/index.js";
 import type { SessionKind } from "../sessions/index.js";
 import { ChallengeInputError, auditFailure, checkRequestLimits, refused, sentToRecordedContact, signIn, targetOf, unwrap } from "./common.js";
-import type { ChallengesDeps, DeliveryMethod, OtpChannel, Outcome, Purpose, RequestInfo, SignedIn } from "./common.js";
+import type { ChallengesDeps, DeliveryMethod, OtpChannel, Outcome, Purpose, RegistrationRecorder, RequestInfo, SignedIn } from "./common.js";
 
 /** Seconds until the client offers a resend (confirm: the specs name `resend_after` without a value). */
 export const RESEND_AFTER_SECONDS = 60;
@@ -174,14 +174,14 @@ export function createOtp(deps: ChallengesDeps): OtpService {
   }
 
   /** The account a proved code signs in to; null when there is none that may. */
-  async function accountOf(trx: Db, proved: VerifiedChallenge, input: OtpVerification): Promise<{ user: User; isNew: boolean } | null> {
+  async function accountOf(trx: Db, proved: VerifiedChallenge, input: OtpVerification, onRegistered?: RegistrationRecorder): Promise<{ user: User; isNew: boolean } | null> {
     const contact = proved.method === "otp_email" ? "email" : "mobile";
     if (proved.userId === null) {
       if (proved.purpose !== "register" || input.mobile === undefined || input.fullName === undefined) return null;
       const existing = await users.findByContact(trx, { mobile: input.mobile });
       if (existing !== null) return existing.status === "active" ? { user: existing, isNew: false } : null;
       const user = await users.createUser(trx, { fullName: input.fullName, mobile: input.mobile, status: "active", roles: ["customer"] });
-      await deps.onRegistered?.(trx, user.userId);
+      await onRegistered?.(trx, user.userId);
       return { user, isNew: true };
     }
     const user = await users.getUser(trx, proved.userId);
@@ -233,6 +233,7 @@ export function createOtp(deps: ChallengesDeps): OtpService {
     async verifyOtp(input, info) {
       const mobile = input.mobile === undefined ? undefined : normaliseMobile(input.mobile);
       if (input.mobile !== undefined && mobile === undefined) throw new ChallengeInputError("mobile", "Invalid mobile");
+      const onRegistered = mobile === undefined || input.fullName === undefined ? undefined : await deps.prepareRegistration?.();
       try {
         const outcome = await db.withTransaction({ kind: "authentication" }, async (trx): Promise<Outcome<SignedIn>> => {
           const open = await trx.selectFrom("iam.challenges").select(["purpose", "target_hash"]).where("challenge_id", "=", input.challengeId).executeTakeFirst();
@@ -243,7 +244,7 @@ export function createOtp(deps: ChallengesDeps): OtpService {
           const matches = open?.purpose !== "register" || (mobile !== undefined && crypto.timingSafeEqual(crypto.hmac(mobile), open.target_hash));
           const proved = await consumeOtp(trx, input.challengeId, matches ? input.code : "", ["login", "register", "invite"]);
           if (!proved.ok) return proved;
-          const account = await accountOf(trx, proved.value, mobile === undefined ? input : { ...input, mobile });
+          const account = await accountOf(trx, proved.value, mobile === undefined ? input : { ...input, mobile }, onRegistered);
           if (account === null) {
             await auditFailure(trx, input.challengeId, proved.value.method, "no_account");
             return refused("invalid_credentials");

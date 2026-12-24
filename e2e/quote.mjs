@@ -77,7 +77,7 @@ try {
   const previewOff = await patch(state.revision, { calculator: false });
   assert.equal(previewOff.status(), 200);
   assert.deepEqual((await previewOff.json()).affected, ["calculator", "quotations"]);
-  assert.equal((await patch(state.revision, { payouts: true })).status(), 422);
+  assert.equal((await patch(state.revision, { payouts: true, commissions: false })).status(), 422);
   assert.equal((await patch(state.revision + 1, { calculator: false })).status(), 409);
   assert.deepEqual(await (await api.get(modules)).json(), state);
   const share = await api.post(url + "/share", { headers, data: { channel: "whatsapp", to: "9000000000" } });

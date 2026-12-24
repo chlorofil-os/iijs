@@ -149,6 +149,9 @@ export function createPrivacy(deps: PrivacyDeps): Privacy {
           refusals.push(...error.refusals);
         }
       }
+      if (user.roles.includes("super_admin") && (await users.listUsers(trx, { status: "active", role: "super_admin", limit: 2 })).length < 2) {
+        refusals.push({ module: "users", reason: "The last administrator cannot be deleted. Give someone else the role first." });
+      }
       if (refusals.length > 0) throw new AnonymisationRefusedError(refusals);
 
       // The status change fires the trigger of 0002 (and 0046 for a waiting TOTP enrolment).

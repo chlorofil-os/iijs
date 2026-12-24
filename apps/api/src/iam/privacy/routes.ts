@@ -58,7 +58,7 @@ export function privacyRoutes(deps: PrivacyRoutesDeps): Route[] {
             if (error instanceof AnonymisationRefusedError) {
               const errors: Record<string, string[]> = {};
               for (const { module, reason } of error.refusals) (errors[module] ??= []).push(reason);
-              throw problem("conflict", { detail: "Statutory retention does not allow the account to be anonymised now", errors });
+              throw problem("conflict", { detail: "The account cannot be deleted now", errors });
             }
             if (error instanceof UserNotFoundError) throw problem("session_expired", { status: 401 });
             throw error;

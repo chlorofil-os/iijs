@@ -195,6 +195,14 @@ describe("consents", () => {
     expect((await consentRows(me.principal.userId)).map((row) => row.notice_version)).toEqual([(await settings.getSetting(appConfig)).notice_version]);
   });
 
+  it("keeps the last administrator", async () => {
+    const [admin, colleague] = [await person("super_admin"), await person("super_admin")];
+    const alone = createPrivacy({ db, users: { ...users, listUsers: async (trx) => [await users.getUser(trx, admin.principal.userId)].filter((user) => user !== null) } });
+    await expect(asSelf(admin.principal, (trx) => alone.anonymiseUser(trx, admin.principal.userId))).rejects.toBeInstanceOf(AnonymisationRefusedError);
+    const several = createPrivacy({ db, users });
+    await expect(asSelf(colleague.principal, (trx) => several.anonymiseUser(trx, colleague.principal.userId))).resolves.toEqual({ retained: [] });
+  });
+
   it("refuses a malformed purpose and an empty notice version", async () => {
     const me = await person();
     await expect(asSelf(me.principal, (trx) => recordConsent(trx, me.principal.userId, "Not A Purpose", "1"))).rejects.toThrow();

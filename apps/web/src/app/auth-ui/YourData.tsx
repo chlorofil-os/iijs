@@ -1,5 +1,6 @@
 /** WEB-06, IAM-10: the person's own data on the `account` card: a copy to download, and deleting the account after typing a word. */
 import { useState } from "react";
+import { isProblem } from "../api-client";
 import { t } from "../strings";
 import { Button, Notice, ProblemBanner, Section, TextField, useAction } from "../views/common";
 import { deleteMe, exportMe } from "./auth-api";
@@ -44,6 +45,7 @@ export function YourData() {
     <Section title={t("auth.data.title")} actions={<Button disabled={action.pending} onClick={() => void download()}>{t("auth.data.download")}</Button>}>
       <p className="text-sm text-muted-foreground">{t("auth.data.body")}</p>
       <ProblemBanner error={action.error} />
+      {isProblem(action.error, "conflict") ? <Notice tone="warning">{Object.values(action.error.errors ?? {}).flat().join(" ")}</Notice> : null}
       {deleting ? (
         <form
           className="space-y-3"

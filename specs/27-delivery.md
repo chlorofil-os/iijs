@@ -74,7 +74,7 @@ Decisions taken where the specs were silent or disagreed, all to confirm:
 Open:
 
 - [ ] ClamAV is the scanner (`CLAMD_ADDRESS`, doc 20 §4); confirm the product.
-- [ ] POL-04 (reading policies with AI) waits for OQ-47.
+- [ ] POL-04 (reading policies with AI) waits for a way to read and mask a PDF on the server (a dependency to approve) and for an approved provider (OQ-47). WS-06 and WEB-12 (the assistant) wait for a provider to test against.
 - [ ] With a tax adviser: whether a payout that is sent again may stand on a new tax invoice, as it does now.
 - [ ] A partner statement as PDF and a bank file: XLSX and CSV exist, the bank format is not decided.
 - [ ] A renewal reminder is lost if no worker runs on its day.

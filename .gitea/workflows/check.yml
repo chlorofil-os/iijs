@@ -92,4 +92,4 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
             | tar -xz -C "${RUNNER_TEMP:-/tmp}" gitleaks
-          "${RUNNER_TEMP:-/tmp}/gitleaks" detect --source . --redact --no-banner
+          "${RUNNER_TEMP:-/tmp}/gitleaks" detect --source . --config .gitleaks.toml --redact --no-banner --verbose

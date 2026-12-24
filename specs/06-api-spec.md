@@ -130,7 +130,7 @@ The bundle includes `ncb_transfer_enabled`, `rate_card_rounding` and `insurer_ro
 | POST | `/partners/{id}/documents/{doc}/verify` | operations | verify/reject |
 | GET/PUT | `/partners/{id}/kyc` (PAN, Aadhaar, bank, address, licence; masked on read), `/tax-profile` (`partners.tax_profiles`: category, PAN status, TDS section, GST registration) | operations (kyc) / finance (tax-profile) | KYC fields are encrypted at rest; a duplicate PAN returns a generic validation error |
 | POST | `/partners/{id}/invite` | operations | issue a new invite magic link (revokes the old one; audited) |
-| GET | `/partners/{id}/statement?from&to&format=json|xlsx|csv` | operations/finance/partner(own) | sums over `commission.entries` (commission, GST, TDS, payable as 2-dp strings) and payout batches; CSV/XLSX hold the entries of the period. The invoice PDF is `/payout-batches/{id}/invoice` |
+| GET | `/partners/{id}/statement?from&to&format=json|xlsx|csv|pdf` | operations/finance/partner(own) | sums over `commission.entries` (commission, GST, TDS, payable as 2-dp strings) and payout batches; CSV/XLSX hold the entries of the period; the PDF (up to 2 000 entries) is printed by the worker for the request and not kept, `503` `pdf_not_ready` after 25 s (OQ-76). The invoice PDF is `/payout-batches/{id}/invoice` |
 
 ## 6. Policies (MIS)
 

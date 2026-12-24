@@ -17,6 +17,7 @@ import { createCrypto } from "../platform/crypto/index.js";
 import { createDocuments } from "../platform/documents/index.js";
 import { createPdf } from "../platform/pdf/index.js";
 import { createStorage } from "../platform/storage/index.js";
+import type { Storage } from "../platform/storage/index.js";
 import { REPORTS, reportRoutes } from "./reports/index.js";
 import { createDb } from "../platform/db/index.js";
 import type { Database } from "../platform/db/index.js";
@@ -51,6 +52,9 @@ let sweep: QueueDef<Record<string, never>>;
 const pages: string[] = [];
 const queued: { queue: string; payload: object }[] = [];
 let statements: Statements;
+let storage: Storage;
+/** The legal name the statement PDF is printed with; a test sets it to null for a moment. */
+let legalName: string | null = "Test Broking Ltd";
 let bankVerified = true;
 let licenceValid = true;
 let insurer: string;
@@ -125,9 +129,10 @@ beforeAll(async () => {
     kycGates: async () => ({ pan: true, bank: bankVerified, authority_to_solicit: true }),
     getKycMasked: async () => ({ bank_account_masked: "********9012", ifsc_code: "SBIN0001234", account_holder_name: "Ravi Das" }),
   } as unknown as Kyc;
-  const store = createDocuments({ db, jobs, storage: createStorage(config, createCrypto(config)), events });
+  storage = createStorage(config, createCrypto(config));
+  const store = createDocuments({ db, jobs, storage, events });
   const payouts: Payouts = createPayouts({ entries, partners, kyc, users, booking, events, requestInvoice: (trx, batchId) => statements.requestInvoice(trx, batchId) });
-  statements = createStatements({ db, jobs, documents: store, entries, payouts, partners, users, booking, pdf: createPdf({ config, jobs, documents: store, renderer: {
+  statements = createStatements({ db, jobs, documents: store, storage, entries, payouts, partners, users, booking, company: async () => ({ legalName, gstin: null }), pdf: createPdf({ config, jobs, documents: store, renderer: {
     render: async (html) => { pages.push(html); return Buffer.from("%PDF-1.4\n%%EOF\n"); }, close: async () => undefined } }) });
   const company = async () => COMPANY;
   sweep = subscribeCommission({ events, jobs, entries, booking, company });
@@ -427,6 +432,29 @@ describe("COM-06 what leaves the ledger", () => {
     expect((await call(userId, "GET", `${url}&format=xlsx`)).rawPayload.subarray(0, 2).toString()).toBe("PK");
     expect((await call((await partner()).userId, "GET", url)).statusCode).toBe(404);
     expect((await call(userId, "GET", `/partners/${id}/statement?from=2027-01-01&to=2026-12-01`)).statusCode).toBe(422);
+  });
+
+  it("has the worker print a statement as PDF for the request, with no name in the queue, and keeps no file", async () => {
+    const { id, userId } = await settled();
+    const url = `/partners/${id}/statement?from=2026-12-01&to=2027-03-31&format=pdf`;
+    legalName = null;
+    const unnamed = await call(userId, "GET", url);
+    legalName = "Test Broking Ltd";
+    expect([unnamed.statusCode, codeOf(unnamed), unnamed.headers["content-disposition"]]).toEqual([409, "conflict", undefined]);
+    const printJob = () => queued.filter((one) => one.queue === "commission.statement").at(-1)?.payload as { partnerId: string; key: string } | undefined;
+    expect(printJob()?.partnerId).not.toBe(id);
+    const asked = call(userId, "GET", url);
+    await expect.poll(() => printJob()?.partnerId, { timeout: 10_000 }).toBe(id);
+    const job = printJob();
+    expect(Object.keys(job ?? {}).sort()).toEqual(["from", "key", "partnerId", "to", "until"]);
+    await statements.printQueue.handler(job as never, ctx);
+    const printed = await asked;
+    expect([printed.statusCode, printed.headers["content-type"]]).toEqual([200, "application/pdf"]);
+    expect(printed.headers["content-disposition"]).toMatch(/^attachment; filename="Statement .+ 2026-12-01 2027-03-31\.pdf"$/);
+    expect(printed.rawPayload.subarray(0, 5).toString()).toBe("%PDF-");
+    for (const part of ["Commission statement", "Test Broking Ltd", "Test person", "<td>Commission</td>", "Total paid", "Balance"]) expect(pages.at(-1)).toContain(part);
+    await expect(storage.store.get(job?.key ?? "")).rejects.toMatchObject({ kind: "not_found" });
+    expect((await call((await partner()).userId, "GET", url)).statusCode).toBe(404);
   });
 
   it("gives finance a worksheet of a payout", async () => {

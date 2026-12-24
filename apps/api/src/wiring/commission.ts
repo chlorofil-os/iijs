@@ -19,14 +19,15 @@ import { notificationLookups, registerEventNotifications } from "./notifications
 import type { PlatformUnits } from "./platform.js";
 
 /** Constructs the units and subscribes them to the policy events. Called in both process roles, before `jobs.start()`. */
-export function buildCommission({ db, documents, events, jobs, notify, pdf, settings }: PlatformUnits, partners: Partners, kyc: Kyc, users: Users, booking: Booking): { routes: Route[]; exporter: DataExporter } {
+export function buildCommission({ db, documents, events, jobs, notify, pdf, settings, storage }: PlatformUnits, partners: Partners, kyc: Kyc, users: Users, booking: Booking): { routes: Route[]; exporter: DataExporter } {
   const company = async (): Promise<CompanyTax> => ({ stateCode: await settings.getSetting(supplierStateCode), isReverseCharge: await settings.getSetting(supplierIsReverseCharge),
     recovery: (await settings.getSetting(cutAndPayConfig)).offset_mode === "manual" ? "receivable" : "offset" });
   const rules = createRules({ partners, events, authorityHolds: async (trx, partnerId) => (await kyc.kycGates(trx, partnerId)).authority_to_solicit });
   const entries = createEntries({ booking, partners, rules, events });
   booking.registerCutAndPayExposure(entries.cutAndPayExposure);
   const payouts: Payouts = createPayouts({ entries, partners, kyc, users, booking, events, requestInvoice: (trx, batchId) => statements.requestInvoice(trx, batchId) });
-  const statements: Statements = createStatements({ db, jobs, documents, pdf, entries, payouts, partners, users, booking });
+  const statements: Statements = createStatements({ db, jobs, documents, storage, pdf, entries, payouts, partners, users, booking,
+    company: async () => ({ legalName: await settings.getSetting(supplierLegalName), gstin: await settings.getSetting(supplierGstin) }) });
   const companyDetails = async (): Promise<CompanyDetails> => ({ ...(await company()), legalName: await settings.getSetting(supplierLegalName), gstin: await settings.getSetting(supplierGstin),
     sacCode: await settings.getSetting(supplierSacCode), invoicePrefix: await settings.getSetting(invoicePrefix) });
   const describe: Describe = async (trx, rows) => {

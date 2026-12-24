@@ -280,7 +280,7 @@ export const actOnPayout = (id: string, action: "approve" | "reference" | "clear
   call<PayoutRow & { readonly warnings?: readonly string[] }>("POST", `/payout-batches/${seg(id)}/${action}`, { body });
 export const invoiceUrl = async (id: string): Promise<string | undefined> => (await call<{ readonly url?: string } | undefined>("GET", `/payout-batches/${seg(id)}/invoice`))?.url;
 export const worksheetUrl = (id: string) => apiUrl(`/payout-batches/${seg(id)}/export`, { format: "xlsx" });
-export const statementUrl = (id: string, period: { from: string; to: string }, format: "xlsx" | "csv") => apiUrl(`/partners/${seg(id)}/statement`, { ...period, format });
+export const statementUrl = (id: string, period: { from: string; to: string }, format: "pdf" | "xlsx" | "csv") => apiUrl(`/partners/${seg(id)}/statement`, { ...period, format });
 
 export interface StatementAnswer {
   readonly totals: Readonly<Record<"commission_amount" | "gst_amount" | "tds_amount" | "payable_amount" | "paid_amount" | "outstanding_amount" | "owed_again_amount", string>>;

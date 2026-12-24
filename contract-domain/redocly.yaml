@@ -22,12 +22,13 @@ rules:
       - application/json
       - multipart/form-data
   # CSV and XLSX for the server-generated exports of doc 06 §6 to §7 (statements, worksheets,
-  # reports, the import template).
+  # reports, the import template), and PDF for a partner statement printed for the request.
   response-mime-type:
     severity: error
     allowedValues:
       - application/json
       - application/problem+json
+      - application/pdf
       - text/csv
       - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
   paths-kebab-case: error

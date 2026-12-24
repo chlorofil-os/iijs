@@ -191,7 +191,7 @@ TAR-01 to TAR-03 share `tariff/card-lifecycle` (module-internal, not a unit): th
 | COM-03 | `tax-calc` | Pure TDS and GST calculators | COM-01, CC-01 | P6 |
 | COM-04 | `entries` | `commission.entries` ledger: accrual, no-rule, reversal, adjustment | COM-02, COM-03, PRT-03, POL-02, AP-11, AP-16, base | P6 |
 | COM-05 | `payouts` | `commission.batches`, `commission.items`: state machine, invoice number and snapshot | COM-04, PRT-01, PRT-02, PRT-03, AP-11, AP-12, IAM-09, base | P6 |
-| COM-06 | `statements` | Partner statement, invoice PDF, payout exports, TDS certificate data | COM-04, COM-05, PRT-02 (PAN for certificate data), AP-10, AP-14, AP-17 | P6 |
+| COM-06 | `statements` | Partner statement, invoice PDF, payout exports, TDS certificate data | COM-04, COM-05, PRT-02 (PAN for certificate data), AP-08, AP-09, AP-10, AP-14, AP-17 | P6 |
 | RPT-01 | `reports` | Dashboards and reports over read views in its own `reporting` schema (views only), all list exports including `/policies/export` | read views over QUO, POL, COM, PRT; AP-17, base | P5–P6 |
 
 ### 3.6 ChloroFilOS contract surface (`apps/api/src/workspace`)
@@ -298,7 +298,7 @@ flowchart TB
     C03 --> C01 & CC01
     C04 --> C02 & C03 & P03 & L02 & AP16
     C05 --> C04 & P01 & P02 & P03 & AP12 & I09
-    C06 --> C04 & C05 & P02 & AP14 & AP17
+    C06 --> C04 & C05 & P02 & AP14 & AP17 & AP08 & AP09
     R01 -. read views .-> Q02 & L02 & C04 & P01
   end
   subgraph WSG[workspace contract]

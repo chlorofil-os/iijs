@@ -76,7 +76,8 @@ Open:
 - [ ] ClamAV is the scanner (`CLAMD_ADDRESS`, doc 20 §4); confirm the product.
 - [ ] POL-04 (reading policies with AI) waits for a way to read and mask a PDF on the server (a dependency to approve) and for an approved provider (OQ-47). WS-06 and WEB-12 (the assistant) wait for a provider to test against.
 - [ ] With a tax adviser: whether a payout that is sent again may stand on a new tax invoice, as it does now.
-- [ ] A partner statement as PDF and a bank file: XLSX and CSV exist, the bank format is not decided.
+- [x] A partner statement as XLSX, CSV and PDF; the PDF, up to 2 000 entries, is printed by the worker for the request and not kept (OQ-76).
+- [ ] A bank file for payouts: the bank format is not decided.
 - [ ] A renewal reminder is lost if no worker runs on its day.
 - [x] Cut and pay: what a partner kept on a cancelled policy becomes a recoverable, unpaid TDS and clawbacks are taken off the next payouts or flagged as owed by the partner (`mis.cut_and_pay_config.offset_mode`), and booking checks the partners allowed it and their caps (`mis.cut_and_pay_partners`, empty by default). Migration 0045, OQ-72.
 - [ ] Cut and pay stays switched off until counsel advises (OQ-40). Before then: recoveries carry no commission (taxable value 0), but the payout document and the statement do not yet show them as a deduction of their own with a description (COM-05 `describe` says "Adjustment", COM-06).

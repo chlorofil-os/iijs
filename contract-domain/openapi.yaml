@@ -1909,23 +1909,25 @@ paths:
       operationId: partnersGetStatement
       summary: A partner's commission statement for a period
       description: |
-        Sums over the ledger and the payouts paid in the period, as JSON or as a CSV or XLSX
-        file of its entries. More than 20 000 entries answer `422` (`errors.to`). A partner
-        reads only its own.
+        Sums over the ledger and the payouts paid in the period, as JSON, as a CSV or XLSX
+        file of its entries, or as a PDF the worker prints. More than 20 000 entries (2 000
+        in a PDF) answer `422` (`errors.to`). A partner reads only its own.
       x-roles: [operations, finance, super_admin, partner]
       parameters:
         - $ref: "#/components/parameters/PeriodFrom"
         - $ref: "#/components/parameters/PeriodTo"
         - name: format
           in: query
-          description: JSON, or a file of the entries.
-          schema: { type: string, enum: [json, xlsx, csv], default: json }
+          description: JSON, a file of the entries, or the printed statement.
+          schema: { type: string, enum: [json, xlsx, csv, pdf], default: json }
       responses:
         "200":
-          description: The statement, or its entries as a file.
+          description: The statement, its entries as a file, or the statement as a printed page.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PartnerStatement" }
+            application/pdf:
+              schema: { $ref: "#/components/schemas/FileBytes" }
             text/csv:
               schema: { $ref: "#/components/schemas/FileBytes" }
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
@@ -1933,9 +1935,21 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: A PDF needs the legal name of the company in the settings (`conflict`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "422": { $ref: "#/components/responses/UnprocessableContent" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
+        "503":
+          description: The worker did not print the PDF within 25 seconds (`pdf_not_ready`); ask again, or take a spreadsheet.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 
   # ---- Policies (doc 06 §6; POL-01 to POL-03, POL-05) -----------------------------------------
   /policies:

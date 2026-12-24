@@ -639,10 +639,10 @@ getPayoutInstruction(tx, batchId): Promise<{ partnerCode: string; amount: Money;
 - **Purpose:** The documents and files finance and partners take out of the ledger: statement, invoice, payout worksheet, bank file.
 - **Owns:** no table. Rendered PDFs are stored through AP-10 with the batch as owner (fourth owner `batch_id`, doc 11 §3 M-14).
 - **Public interface:**
-  - Routes: `GET /partners/{id}/statement?from&to&format=json|pdf|xlsx` (finance; partner own), `GET /payout-batches/{id}/invoice` (finance; partner own) → signed URL, `GET /payout-batches/{id}/export?format=xlsx|csv|bankfile` (finance).
+  - Routes: `GET /partners/{id}/statement?from&to&format=json|xlsx|csv|pdf` (finance; partner own), `GET /payout-batches/{id}/invoice` (finance; partner own) → signed URL, `GET /payout-batches/{id}/export?format=xlsx|csv|bankfile` (finance).
   - Events handled: `PayoutBatchApproved`, `PayoutPaid`.
   - Ports implemented: `DataExporter` (IAM-10).
-- **Depends on:** COM-04, COM-05, PRT-02, AP-10, AP-14, AP-17 · **Used by:** WEB-07, WEB-08
+- **Depends on:** COM-04, COM-05, PRT-02, AP-08, AP-09, AP-10, AP-14, AP-17 · **Used by:** WEB-07, WEB-08
 - **Requirements:** FR-F7, FR-F8, FR-F9, FR-M8, OQ-20, OQ-43 · **Phase:** P6
 
 **LLD:**
@@ -661,7 +661,7 @@ amountInWords(amount: Money): string    // Indian system: thousand, lakh, crore;
 
 - **Behaviour:**
   1. Statement = sums in SQL over `commission.entries` for the partner and `commission_period_on` in `[from, to]`, plus the batches paid in the period (`COM-04.sumForStatement`, `COM-05.getBatch`). Cut-and-pay entries are a separate section: listed, never in "payable". Nothing is computed by loading rows into the application.
-  2. Formats: `json` inline, `xlsx` and `csv` through AP-17. `pdf` is not built: a document of AP-10 needs a batch as owner, and a free period has none *(confirm)*. Money as 2-dp strings; dates `DD-MM-YYYY` in PDFs.
+  2. Formats: `json` inline, `xlsx` and `csv` through AP-17. `pdf`, up to 2 000 entries, is printed by the worker, which alone has a browser: the request queues `commission.statement` with the partner, the period, an object key and a deadline, and waits up to 25 seconds for the worker to leave the file under that key (AP-09); it takes the file, deletes it and sends it. The file is not kept: a document of AP-10 needs a batch as owner, and a free period has none. The page needs `supplier.legal_name` *(confirm, OQ-76)*. Money as 2-dp strings; dates `DD-MM-YYYY` in PDFs.
   3. `onPayoutBatchApproved` (idempotent: skip if the batch already has a rendered invoice): render the invoice PDF **from `invoice_snapshot` only**, so it re-renders identically for ever. Title "Tax Invoice" or "Commission Statement" per `documentKind`; blocks and lines per mis-rules §5; amount in words; reverse-charge indicator; period = the commission period, never the download date.
   4. `GET …/invoice` returns a signed URL (10 minutes); `202` while rendering.
   5. `onPayoutPaid`: the statement for the batch period becomes available to the partner (the notification itself is AP-13's handler).
@@ -669,7 +669,7 @@ amountInWords(amount: Money): string    // Indian system: thousand, lakh, crore;
   7. Bank file: one row per batch from `COM-05.getPayoutInstruction`; **the file format is not decided** (FR-F8 "format TBD") — the writer is an adapter with a single CSV layout until the bank is named *(confirm)*. Every bank-file export is audited.
   8. Partner scope: a partner may request only own statement and own invoices; exports of batches are finance-only.
   9. TDS certificate data and the TDS register need the PAN: this unit has no dependency on PRT-02, so the register shows partner code and legal name, and the certificate-data export with PAN is produced through COM-05's instruction path *(confirm: add `PRT-02` to this unit's dependencies or move the export)*.
-- **Errors:** `not_found`, `forbidden`, `invoice_not_ready` (202 body), `unsupported_format` (422).
+- **Errors:** `not_found`, `forbidden`, `invoice_not_ready` (202 body), `unsupported_format` (422), `conflict` (409, a statement PDF without the company's legal name), `pdf_not_ready` (503, no file from the worker in time).
 - **Tests:** statement totals equal the ledger sums for random data; cut-and-pay excluded from payable; invoice re-render is byte-stable for the same snapshot and template version; amount-in-words table (0.50, 99,999.99, 1,00,000, 1,23,45,678.05); partner cannot fetch another partner's invoice; export columns and file names; redelivered `PayoutBatchApproved` renders once.
 
 ---

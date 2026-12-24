@@ -1,7 +1,7 @@
 // AP-14 pdf, the partner statement template (specs/16 "## AP-14"; doc 04 §5 and §6: the
 // statement is a set of sums over `commission.entries` and batches: entries, TDS, GST,
-// payments). Rendered from the snapshot COM-06 builds; no live lookup.
-// (confirm: snapshot fields, aligned with COM-06 when it lands)
+// payments). Rendered from the snapshot COM-06 builds (`statementPage`), in COM-06's own job: the
+// statement is printed for the request that asked for it and not kept (OQ-76); no live lookup.
 import { z } from "zod";
 import { formatAmount, formatDate, formatRupees } from "../format.js";
 import { e, page } from "./layout.js";

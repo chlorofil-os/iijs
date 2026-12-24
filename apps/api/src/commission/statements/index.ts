@@ -1,9 +1,13 @@
 /**
  * COM-06 statements (specs/18 "## COM-06"): what finance and partners take out of the ledger: the statement of a partner, the
  * document of an approved payout and the worksheet of a payout. The document is drawn from the frozen snapshot alone, in a job
- * that names the batch only, so the same payout prints the same page for ever and no name waits in the queue.
+ * that names the batch only, so the same payout prints the same page for ever and no name waits in the queue. A statement as
+ * PDF is printed by the worker too, which alone has a browser, for the request that waits for it; the file is not kept.
  */
 import { sql } from "kysely";
+import { Readable } from "node:stream";
+import { buffer } from "node:stream/consumers";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { Partners } from "../../partners/partners/index.js";
 import { partnerIdOf } from "../../partners/partners/index.js";
@@ -16,7 +20,9 @@ import type { Documents } from "../../platform/documents/index.js";
 import { isoDate, problem, route } from "../../platform/http/index.js";
 import type { Route } from "../../platform/http/index.js";
 import { deadLetterOf, type Jobs } from "../../platform/jobs/index.js";
-import type { InvoiceSnapshot, Pdf } from "../../platform/pdf/index.js";
+import type { InvoiceSnapshot, Pdf, StatementSnapshot } from "../../platform/pdf/index.js";
+import { StorageError } from "../../platform/storage/index.js";
+import type { Storage } from "../../platform/storage/index.js";
 import { type ColumnDef, tableFile } from "../../platform/tabular/index.js";
 import type { Booking } from "../../policies/booking/index.js";
 import { BOUNCED, type Entries } from "../entries/index.js";
@@ -39,17 +45,29 @@ const WORKSHEET: ColumnDef[] = [
 /** An entry that owes a bounced payout again: money still due, and no new commission. */
 const BOUNCED_AGAIN = sql`coalesce(entry_reason, '') like ${`${BOUNCED}%`}`;
 const PLANS: Readonly<Record<string, string>> = { comprehensive: "COMP", liability_only: "SATP", own_damage_only: "SAOD" };
+/** A statement prints up to this many entries; a longer period is a spreadsheet. (confirm, OQ-76) */
+const MAX_PDF_ENTRIES = 2_000;
+/** How long a request waits for the worker to print a statement, and how often it looks for the file. (confirm, OQ-76) */
+const PRINT_WAIT_MS = 25_000;
+const PRINT_LOOK_MS = 300;
+/** What an entry is called on the printed statement. */
+const KIND_WORDS: Readonly<Record<string, string>> = { accrual: "Commission", no_rule: "No commission", reversal: "Reversal", adjustment: "Adjustment", owed_again: "Owed again" };
+const IST_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 
 export interface StatementsDeps {
   db: Database;
   jobs: Jobs;
   documents: Documents;
+  /** Where the worker leaves a printed statement for the request that waits for it (AP-09). */
+  storage: Pick<Storage, "store" | "newKey" | "sha256">;
   pdf: Pick<Pdf, "render">;
   entries: Entries;
   payouts: Payouts;
   partners: Partners;
   users: Users;
   booking: Booking;
+  /** The name and GSTIN a statement is printed with. Reads settings: called outside a transaction. */
+  company: () => Promise<{ legalName: string | null; gstin: string | null }>;
 }
 
 interface StoredInvoice {
@@ -82,11 +100,22 @@ export function invoicePage(stored: StoredInvoice): InvoiceSnapshot {
   };
 }
 
+/** A statement to print. Ids and non-PII facts only: the worker reads the names and figures itself. */
+interface PrintJob {
+  partnerId: string;
+  from: string;
+  to: string;
+  /** The object key the request chose; the worker puts the file there and the request takes it. */
+  key: string;
+  /** Epoch milliseconds: after this nobody waits for the file any more, and nothing is printed. */
+  until: number;
+}
+
 export type Statements = ReturnType<typeof createStatements>;
 
 /** Built in both process roles, before `jobs.start()`: the web node queues, the worker draws. */
 export function createStatements(deps: StatementsDeps) {
-  const { db, jobs, documents, pdf, entries, payouts, partners, users, booking } = deps;
+  const { db, jobs, documents, storage, pdf, entries, payouts, partners, users, booking, company } = deps;
   documents.registerOwnerPolicy("batch", {
     canUpload: async () => false,
     canRead: async (p) => p.roles.some((role) => role === "finance" || role === "super_admin" || role === "partner"),
@@ -136,6 +165,55 @@ export function createStatements(deps: StatementsDeps) {
     };
   }
 
+  /** A statement as the printed page wants it (AP-14 `statement`). The balance is all that is still to be paid, whatever its period. */
+  function statementPage(statement: Awaited<ReturnType<typeof buildStatement>>, issuer: { legalName: string; gstin: string | null }): StatementSnapshot {
+    const amount = (key: string): string => statement.totals[key] ?? "0.00";
+    return {
+      partner: { partner_code: statement.partner.partner_code, ...(statement.partner.full_name === null ? {} : { legal_name: statement.partner.full_name }) },
+      company: { legal_name: issuer.legalName, ...(issuer.gstin === null ? {} : { gstin: issuer.gstin }) }, period: statement.period, generated_on: IST_DATE.format(new Date()),
+      entries: statement.entries.map((entry) => ({ date: entry.commission_period_on, policy_reference: entry.insurer_policy_number ?? "", entry_type: KIND_WORDS[entry.entry_kind] ?? entry.entry_kind,
+        commission_amount: entry.commission_amount, gst_amount: entry.gst_amount, tds_amount: entry.tds_amount, net_amount: entry.payable_amount, settlement_method: entry.settlement_method })),
+      payments: statement.payments.map((payment) => ({ date: payment.paid_on ?? "", reference: payment.reference ?? "", amount: payment.paid_amount ?? "0.00", status: payment.status })),
+      totals: { commission_amount: amount("commission_amount"), gst_amount: amount("gst_amount"), tds_amount: amount("tds_amount"), net_amount: amount("payable_amount"), paid_amount: amount("paid_amount"), balance_amount: amount("outstanding_amount") },
+    };
+  }
+
+  /** The worker has the browser: it prints into the object store under the key the request chose, as the system actor. */
+  const printQueue = jobs.defineQueue<PrintJob>({
+    name: "commission.statement", schema: z.object({ partnerId: z.uuid(), from: isoDate, to: isoDate, key: z.string().max(200), until: z.number().int() }).strict(), retryLimit: 1, retryBackoff: false,
+    deadLetter: deadLetterOf("commission.statement"),
+    async handler({ partnerId, from, to, key, until }, ctx) {
+      if (Date.now() > until) return;
+      const { legalName, gstin } = await company();
+      if (legalName === null) throw new Error("a statement without the legal name of the company cannot be printed");
+      const statement = await ctx.withTransaction((trx) => buildStatement(trx, partnerId, from, to));
+      const bytes = await pdf.render({ template: "statement", data: statementPage(statement, { legalName, gstin }), locale: "en" });
+      if (Date.now() > until) return;
+      await storage.store.put(key, Readable.from([Buffer.from(bytes)]), { mediaType: "application/pdf", sizeBytes: bytes.byteLength, sha256: storage.sha256(bytes) });
+    },
+  });
+
+  /** Queues the print and takes the file once the worker has left it; `503` when none came in time. */
+  async function printed(job: Pick<PrintJob, "partnerId" | "from" | "to">): Promise<Buffer> {
+    const key = storage.newKey("pdf");
+    const until = Date.now() + PRINT_WAIT_MS;
+    await jobs.enqueue(null, printQueue, { ...job, key, until });
+    for (;;) {
+      await sleep(PRINT_LOOK_MS);
+      let bytes: Buffer | undefined;
+      try {
+        bytes = await buffer(await storage.store.get(key));
+      } catch (error) {
+        if (!(error instanceof StorageError && error.kind === "not_found")) throw error;
+      }
+      if (bytes !== undefined) {
+        await storage.store.delete(key);
+        return bytes;
+      }
+      if (Date.now() > until + PRINT_LOOK_MS) throw problem("pdf_not_ready", { status: 503, detail: "The PDF is not ready. Try again in a minute, or download a spreadsheet." });
+    }
+  }
+
   async function worksheet(trx: Db, batchId: string) {
     const rows: Record<string, unknown>[] = [];
     for (const entry of await payouts.itemsOf(trx, batchId)) {
@@ -147,22 +225,32 @@ export function createStatements(deps: StatementsDeps) {
     return rows;
   }
 
-  const period = z.object({ from: isoDate, to: isoDate, format: z.enum(["json", "xlsx", "csv"]).default("json") }).refine((value) => value.to >= value.from, { path: ["to"], message: "Must not be before the start" });
+  const period = z.object({ from: isoDate, to: isoDate, format: z.enum(["json", "xlsx", "csv", "pdf"]).default("json") }).refine((value) => value.to >= value.from, { path: ["to"], message: "Must not be before the start" });
   const routes: Route[] = [
     route({ method: "GET", path: "/partners/:id/statement", access: accessFor("GET", "/partners/:id/statement"), query: period,
       handler: async ({ request, params, query, reply }) => {
         const principal = principalOf(request);
         const id = partnerIdOf(principal, params["id"]);
+        // A setting is read before the transaction opens: it runs as the system actor.
+        const issuer = query.format === "pdf" ? await company() : undefined;
         const statement = await db.withTransaction(actorOf(request), async (trx) => {
           await requireModule(trx, "commissions");
           const built = await buildStatement(trx, id, query.from, query.to);
+          if (issuer?.legalName === null) throw problem("conflict", { detail: "Set the legal name of the company in the settings first." });
+          if (query.format === "pdf" && built.entries.length > MAX_PDF_ENTRIES) throw problem("validation_failed", { errors: { to: ["Choose a shorter period, or a spreadsheet"] } });
           if (query.format !== "json") await audit(trx, { action: "statement_exported", entityType: "partner", entityId: id, metadata: { from: query.from, to: query.to, rows: built.entries.length } });
           return built;
         });
         void reply.header("Cache-Control", "private, no-store");
         if (query.format === "json") return statement;
+        const disposition = `attachment; filename="Statement ${statement.partner.partner_code} ${query.from} ${query.to}.${query.format}"`;
+        if (query.format === "pdf") {
+          const bytes = await printed({ partnerId: id, from: query.from, to: query.to });
+          void reply.type("application/pdf").header("Content-Disposition", disposition);
+          return bytes;
+        }
         const file = await tableFile(query.format, COLUMNS, statement.entries);
-        void reply.type(file.mediaType).header("Content-Disposition", `attachment; filename="Statement ${statement.partner.partner_code} ${query.from} ${query.to}.${query.format}"`);
+        void reply.type(file.mediaType).header("Content-Disposition", disposition);
         return file.bytes;
       } }),
     route({ method: "GET", path: "/payout-batches/:id/invoice", access: accessFor("GET", "/payout-batches/:id/invoice"),
@@ -204,5 +292,5 @@ export function createStatements(deps: StatementsDeps) {
     }),
   };
 
-  return { requestInvoice, buildStatement, worksheet, worksheetColumns: WORKSHEET, routes, queue, exporter };
+  return { requestInvoice, printQueue, buildStatement, worksheet, worksheetColumns: WORKSHEET, routes, queue, exporter };
 }

@@ -16,7 +16,7 @@ export function StatementSection({ partnerId }: { partnerId: string }) {
   const [state] = useLoad((signal) => getStatement(partnerId, period, signal), `${partnerId}:${period.from}:${period.to}`);
   if (state.status === "error" && isProblem(state.error, "module_unavailable")) return null;
   return (
-    <Section title={t("statement.title")} actions={(["xlsx", "csv"] as const).map((format) => <a key={format} className={LINK} href={statementUrl(partnerId, period, format)} download>{t(`statement.${format}`)}</a>)}>
+    <Section title={t("statement.title")} actions={(["pdf", "xlsx", "csv"] as const).map((format) => <a key={format} className={LINK} href={statementUrl(partnerId, period, format)} download>{t(`statement.${format}`)}</a>)}>
       <PeriodPicker preset={preset} period={period} onChange={(nextPreset, nextPeriod) => {
         setPreset(nextPreset);
         setPeriod(nextPeriod);

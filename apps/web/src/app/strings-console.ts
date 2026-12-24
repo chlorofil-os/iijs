@@ -348,6 +348,7 @@ export const CONSOLE_STRINGS = {
   "statement.owedAgain": "Of it owed again after a returned payment",
   "statement.paid": "Paid in this period",
   "statement.none": "No payments in this period.",
+  "statement.pdf": "Download PDF",
   "statement.xlsx": "Download XLSX",
   "statement.csv": "Download CSV",
 

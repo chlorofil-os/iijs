@@ -451,7 +451,7 @@ function sendOtp(channel: "sms" | "whatsapp" | "email", target: string, code: st
 
 - **Purpose:** render quote, statement and invoice PDFs from stored snapshots.
 - **Owns:** `platform/pdf/`, templates, the embedded font subset.
-- **Public interface:** `enqueueRender(trx, job)`, queue `pdf.render`; `render(job)` for a unit that renders in its own job (QUO-03, whose snapshot holds personal data that may not be queued).
+- **Public interface:** `enqueueRender(trx, job)`, queue `pdf.render`; `render(job)` for a unit that renders in its own job (QUO-03, whose snapshot holds personal data that may not be queued; COM-06, whose statement is printed for one request and not kept, OQ-76).
 - **Depends on:** AP-08, AP-10 · **Used by:** QUO-03, COM-06.
 - **Requirements:** FR-Q4, FR-F7; doc 07 §4; C-13; NFR-2 (PDF ready < 5 s p95) · **Phase:** P2
 

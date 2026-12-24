@@ -1107,9 +1107,9 @@ export interface paths {
         };
         /**
          * A partner's commission statement for a period
-         * @description Sums over the ledger and the payouts paid in the period, as JSON or as a CSV or XLSX
-         *     file of its entries. More than 20 000 entries answer `422` (`errors.to`). A partner
-         *     reads only its own.
+         * @description Sums over the ledger and the payouts paid in the period, as JSON, as a CSV or XLSX
+         *     file of its entries, or as a PDF the worker prints. More than 20 000 entries (2 000
+         *     in a PDF) answer `422` (`errors.to`). A partner reads only its own.
          *
          */
         get: operations["partnersGetStatement"];
@@ -5695,8 +5695,8 @@ export interface operations {
                 from: components["parameters"]["PeriodFrom"];
                 /** @description Last day of the period, not before `from`. */
                 to: components["parameters"]["PeriodTo"];
-                /** @description JSON, or a file of the entries. */
-                format?: "json" | "xlsx" | "csv";
+                /** @description JSON, a file of the entries, or the printed statement. */
+                format?: "json" | "xlsx" | "csv" | "pdf";
             };
             header?: never;
             path: {
@@ -5707,13 +5707,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The statement, or its entries as a file. */
+            /** @description The statement, its entries as a file, or the statement as a printed page. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PartnerStatement"];
+                    "application/pdf": components["schemas"]["FileBytes"];
                     "text/csv": components["schemas"]["FileBytes"];
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": components["schemas"]["FileBytes"];
                 };
@@ -5721,9 +5722,27 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description A PDF needs the legal name of the company in the settings (`conflict`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             422: components["responses"]["UnprocessableContent"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            /** @description The worker did not print the PDF within 25 seconds (`pdf_not_ready`); ask again, or take a spreadsheet. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     policiesListPolicies: {

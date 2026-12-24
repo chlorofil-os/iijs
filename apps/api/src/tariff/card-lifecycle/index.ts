@@ -13,8 +13,9 @@ import { cardErrors, cardNotDraft, cardNotValidated, checksumMismatch, idParam, 
   splitFindings, todayIst } from "./common.js";
 import { byId, families, freeze, headers, publish, timeline, type Family, type Header } from "./headers.js";
 
-export { batches, cardErrors, idParam, todayIst } from "./common.js";
-export { byId, headers, timeline, type Header } from "./headers.js";
+// The freeze and publish steps and the card problems, for a family that runs its own publish (TAR-03).
+export { batches, cardErrors, cardNotValidated, checksumMismatch, idParam, makerCheckerViolation, splitFindings, todayIst } from "./common.js";
+export { byId, freeze, headers, publish, timeline, type Header } from "./headers.js";
 
 export interface TariffDeps { db: Database; events: Events }
 export const code = z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9./_-]*$/);

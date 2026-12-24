@@ -12,28 +12,16 @@ import { sha256 } from "../../platform/crypto/index.js";
 import type { Db } from "../../platform/db/index.js";
 import type { Events } from "../../platform/events/index.js";
 import { problem } from "../../platform/http/index.js";
-import { byId, draft, headers, timeline, todayIst, type Header } from "../card-lifecycle/index.js";
-// (confirm) The card lifecycle is a module-internal helper of the tariff units, not a unit of doc 14; its
-// freeze and publish steps and its problems are not re-exported by its index.
-import { cardNotValidated, checksumMismatch, makerCheckerViolation, splitFindings } from "../card-lifecycle/common.js";
-import { freeze, publish } from "../card-lifecycle/headers.js";
+import { byId, cardNotValidated, checksumMismatch, draft, freeze, headers, makerCheckerViolation, publish, splitFindings, timeline,
+  todayIst, type Header } from "../card-lifecycle/index.js";
 import { guidelineDocument, referenceGuideline } from "../guidelines/index.js";
 import { rateOn } from "../rate-cards/index.js";
 import { insertCard, readRows, replaceRows } from "./repository.js";
 import { odRecord, overrideJson, parameterRecord } from "./serialise.js";
+import type { OdOverrideRow, OverrideRows, ParameterOverrideRow } from "./types.js";
+export type { OdOverrideRow, OverrideRows, ParameterOverrideRow } from "./types.js";
 
 const KIND = "insurer_override";
-
-/** One OD override row. `'-'` in a key dimension is a wildcard / not applicable. */
-export interface OdOverrideRow {
-  vehicleClassCode: string; registrationZone: string; powertrain: string; tariffSubclass: string;
-  vehicleAgeSlab: string; bandCode: string;
-  overrideMode: "rate_percent" | "discount_percent";
-  /** numeric(7,3) as a decimal string. */
-  overrideValue: string;
-}
-export interface ParameterOverrideRow { vehicleClassCode: string | "*"; parameterKey: string; parameterValue: string; valueUnit: string }
-export interface OverrideRows { od: OdOverrideRow[]; parameters: ParameterOverrideRow[] }
 
 export type OverrideHeader = Header;
 

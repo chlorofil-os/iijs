@@ -4,7 +4,7 @@
 import type { Header } from "../card-lifecycle/index.js";
 import { todayIst } from "../card-lifecycle/index.js";
 import type { OdOverrideRecord, ParameterOverrideRecord } from "./repository.js";
-import type { OdOverrideRow, OverrideRows, ParameterOverrideRow } from "./service.js";
+import type { OdOverrideRow, OverrideRows, ParameterOverrideRow } from "./types.js";
 
 /** The request body of `PUT …/{id}/rows`, after its schema. */
 export interface RowsBody {

@@ -25,7 +25,7 @@ import { StorageError } from "../../platform/storage/index.js";
 import type { Storage } from "../../platform/storage/index.js";
 import { type ColumnDef, tableFile } from "../../platform/tabular/index.js";
 import type { Booking } from "../../policies/booking/index.js";
-import { BOUNCED, type Entries } from "../entries/index.js";
+import { BOUNCED, RECOVERY, type Entries, type Entry } from "../entries/index.js";
 import type { Payouts } from "../payouts/index.js";
 
 const MAX_STATEMENT_ENTRIES = 20_000;
@@ -45,6 +45,12 @@ const WORKSHEET: ColumnDef[] = [
 /** An entry that owes a bounced payout again: money still due, and no new commission. */
 const BOUNCED_AGAIN = sql`coalesce(entry_reason, '') like ${`${BOUNCED}%`}`;
 const PLANS: Readonly<Record<string, string>> = { comprehensive: "COMP", liability_only: "SATP", own_damage_only: "SAOD" };
+
+/** The kind a statement shows: the two adjustments the system posts have a name of their own. */
+function kindOf(line: Pick<Entry, "entry_kind" | "entry_reason">): string {
+  if (line.entry_reason?.startsWith(BOUNCED) === true) return "owed_again";
+  return line.entry_reason?.startsWith(RECOVERY) === true ? "cut_and_pay_recovery" : line.entry_kind;
+}
 /** A statement prints up to this many entries; a longer period is a spreadsheet. (confirm, OQ-76) */
 const MAX_PDF_ENTRIES = 2_000;
 /** How long a request waits for the worker to print a statement, and how often it looks for the file. (confirm, OQ-76) */
@@ -56,7 +62,7 @@ const UNCOLLECTED_MS = 60_000;
 const PRINT_PREFIX = "pdf";
 const printKey = z.string().max(200).startsWith(`${PRINT_PREFIX}/`);
 /** What an entry is called on the printed statement. */
-const KIND_WORDS: Readonly<Record<string, string>> = { accrual: "Commission", no_rule: "No commission", reversal: "Reversal", adjustment: "Adjustment", owed_again: "Owed again" };
+const KIND_WORDS: Readonly<Record<string, string>> = { accrual: "Commission", no_rule: "No commission", reversal: "Reversal", adjustment: "Adjustment", owed_again: "Owed again", cut_and_pay_recovery: "Cut-and-pay recovery" };
 const IST_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 
 export interface StatementsDeps {
@@ -164,7 +170,7 @@ export function createStatements(deps: StatementsDeps) {
     const payments = (await payouts.listBatches(trx, { partner: partnerId, limit: 1000 })).filter((batch) => batch.paid_on !== null && batch.paid_on >= from && batch.paid_on <= to);
     return {
       partner: { partner_id: partnerId, partner_code: partner.partnerCode, full_name: person?.fullName ?? null }, period: { from, to }, totals: totals[0] ?? {},
-      entries: lines.map((line) => ({ entry_id: line.entry_id, posted_on: line.posted_on, commission_period_on: line.commission_period_on, entry_kind: line.entry_reason?.startsWith(BOUNCED) === true ? "owed_again" : line.entry_kind, settlement_method: line.settlement_method,
+      entries: lines.map((line) => ({ entry_id: line.entry_id, posted_on: line.posted_on, commission_period_on: line.commission_period_on, entry_kind: kindOf(line), settlement_method: line.settlement_method,
         insurer_policy_number: line.policy_id === null ? null : (numbers.get(line.policy_id) ?? null), commission_amount: line.commission_amount, gst_amount: line.gst_amount, tds_amount: line.tds_amount, payable_amount: line.payable_amount })),
       payments: payments.map((batch) => ({ batch_id: batch.batch_id, paid_on: batch.paid_on, reference: batch.utr, invoice_number: batch.invoice_number, paid_amount: batch.paid_amount, status: batch.status })),
     };

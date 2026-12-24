@@ -1,10 +1,11 @@
-/** Commission: the ledger for everyone it concerns, and the rules and tax rates behind it for staff. */
+/** Commission: the ledger and what cut and pay left owing for everyone it concerns, and the rules and tax rates behind it for staff. */
 import { useState } from "react";
 import { formatAmount, formatDate } from "../../locale";
 import { t, tf } from "../../strings";
 import { Button, Chip, DataTable, fieldErrors, Loading, Modal, Notice, ProblemBanner, SelectField, Tabs, TextField, type Tone, useAction, useLoad } from "../common";
 import { addTaxRate, approveRule, createRule, type EntryRow, listEntries, listRules, listTaxRates, PARTNER_TYPES, partnerByCode, recompute, type RuleRow, type TaxRateRow } from "./api";
 import { options, Pages, PartnerFilter, word } from "./parts";
+import { Recoverables } from "./Recoverables";
 import { StatementSection } from "./Statement";
 import { CATEGORIES, PAN_STATES, validity } from "./TaxProfile";
 
@@ -242,16 +243,17 @@ function Rates() {
   );
 }
 
-type View = "ledger" | "rules" | "rates";
+type View = "ledger" | "owed" | "rules" | "rates";
 
 export function Commission({ userId, isFinance, isStaff, ownPartnerId }: { userId: string; isFinance: boolean; isStaff: boolean; ownPartnerId: string | null | undefined }) {
-  const views: readonly View[] = [...(isFinance || !isStaff ? (["ledger"] as const) : []), ...(isStaff ? (["rules"] as const) : []), ...(isFinance ? (["rates"] as const) : [])];
+  const views: readonly View[] = [...(isFinance || !isStaff ? (["ledger", "owed"] as const) : []), ...(isStaff ? (["rules"] as const) : []), ...(isFinance ? (["rates"] as const) : [])];
   const [view, setView] = useState<View>(views[0] ?? "ledger");
   return (
     <div className="space-y-4">
       {views.length > 1 ? <Tabs label={t("console.tab.commission")} tabs={views.map((key) => ({ key, label: t(`commission.${key}`) }))} active={view} onChange={setView} /> : null}
       {view === "ledger" && !isStaff && ownPartnerId != null ? <StatementSection partnerId={ownPartnerId} /> : null}
       {view === "ledger" ? <Ledger isFinance={isFinance} /> : null}
+      {view === "owed" ? <Recoverables isFinance={isFinance} /> : null}
       {view === "rules" ? <Rules userId={userId} isFinance={isFinance} /> : null}
       {view === "rates" ? <Rates /> : null}
     </div>

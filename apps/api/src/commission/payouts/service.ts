@@ -15,7 +15,7 @@ import type { Events } from "../../platform/events/index.js";
 import { problem } from "../../platform/http/index.js";
 import { financialYearOf, formatInvoiceNumber, nextNumber } from "../../platform/numbering/index.js";
 import type { Booking } from "../../policies/booking/index.js";
-import { BOUNCED } from "../entries/index.js";
+import { BOUNCED, RECOVERY } from "../entries/index.js";
 import type { Entries, Entry } from "../entries/index.js";
 import { isPositive } from "../tax-calc/index.js";
 
@@ -56,6 +56,7 @@ export interface PayoutsDeps {
 
 /** What an entry is called on the document. */
 function describe(entry: Entry, numbers: ReadonlyMap<string, string>): string {
+  if (entry.entry_reason?.startsWith(RECOVERY) === true) return "Cut-and-pay recovery";
   if (entry.policy_id === null) return entry.entry_reason?.startsWith(BOUNCED) === true ? "Earlier payout sent again" : "Adjustment";
   const number = numbers.get(entry.policy_id) ?? "";
   return entry.entry_kind === "reversal" ? `Commission taken back on policy ${number}` : `Commission on policy ${number}`;

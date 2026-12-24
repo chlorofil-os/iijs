@@ -80,7 +80,7 @@ Open:
 - [ ] A bank file for payouts: the bank format is not decided.
 - [ ] A renewal reminder is lost if no worker runs on its day.
 - [x] Cut and pay: what a partner kept on a cancelled policy becomes a recoverable, unpaid TDS and clawbacks are taken off the next payouts or flagged as owed by the partner (`mis.cut_and_pay_config.offset_mode`), and booking checks the partners allowed it and their caps (`mis.cut_and_pay_partners`, empty by default). Migration 0045, OQ-72.
-- [ ] Cut and pay stays switched off until counsel advises (OQ-40). Before then: recoveries carry no commission (taxable value 0), but the payout document and the statement do not yet show them as a deduction of their own with a description (COM-05 `describe` says "Adjustment", COM-06).
+- [ ] Cut and pay stays switched off until counsel advises (OQ-40). Recoveries carry no commission (taxable value 0); the payout document and the statement name them ("Cut-and-pay recovery"), and the Commission card lists what cut and pay left owing, where finance records a receivable paid in another system (OQ-77).
 - [ ] Inactive partners cannot sign in, so `inactive_statement_access` has no effect yet.
 - [x] The published contract has no partner, policy, commission or payout operations yet. CD-01 publishes every operation the PRT-01 to PRT-03, POL-01 to POL-03, POL-05, COM-01 to COM-06 and RPT-01 handlers serve; `/policies/export` and `/extract/policy` wait for their handlers.
 - [ ] A repeated `POST /policies` or `POST /payout-batches` answers `409`, not the first record that POL-02 rule 5 promises; the contract says so (OQ-71). A client that lost the first answer reads the record back from the list.

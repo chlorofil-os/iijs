@@ -2743,6 +2743,70 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  /commission-recoverables:
+    get:
+      tags: [finance]
+      operationId: financeListRecoverables
+      summary: List what cut and pay left owing
+      description: Newest first; a partner sees its own. A positive amount is owed by the partner, a negative one to it.
+      x-roles: [finance, super_admin, partner]
+      parameters:
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageAfter"
+        - name: "filter[partner]"
+          in: query
+          description: Only amounts of this partner.
+          schema: { $ref: "#/components/schemas/Uuid" }
+      responses:
+        "200":
+          description: One page of amounts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommissionRecoverableList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableContent" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  /commission-recoverables/{id}/settle:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Recoverable id.
+        schema: { $ref: "#/components/schemas/Uuid" }
+    post:
+      tags: [finance]
+      operationId: financeSettleRecoverable
+      summary: Record that a receivable was paid outside the payouts
+      description: |
+        Once per receivable (`409` again); `settled_on` lies between the day it was owed and today
+        (`422`). An amount taken off a payout is settled by that payout (`409`). No money is moved.
+      x-roles: [finance, super_admin]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommissionRecoverableSettlement" }
+      responses:
+        "200":
+          description: The settled receivable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommissionRecoverable" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableContent" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /commission-entries/{id}/recompute:
     parameters:
       - name: id
@@ -5242,7 +5306,7 @@ components:
               entry_id: { $ref: "#/components/schemas/Uuid" }
               posted_on: { $ref: "#/components/schemas/IsoDate" }
               commission_period_on: { $ref: "#/components/schemas/IsoDate" }
-              entry_kind: { type: string, enum: [accrual, no_rule, reversal, adjustment, owed_again] }
+              entry_kind: { type: string, enum: [accrual, no_rule, reversal, adjustment, owed_again, cut_and_pay_recovery] }
               settlement_method: { type: string, enum: [payout, cut_and_pay] }
               insurer_policy_number: { type: [string, "null"] }
               commission_amount: { $ref: "#/components/schemas/Money" }
@@ -5777,6 +5841,38 @@ components:
           type: array
           items: { $ref: "#/components/schemas/CommissionLedgerEntry" }
         meta: { $ref: "#/components/schemas/ListMeta" }
+    CommissionRecoverable:
+      type: object
+      description: What a cut-and-pay entry leaves the partner owing (positive) or owed (negative), with its derived state.
+      required: [recoverable_id, partner_id, partner_code, source_entry_id, recoverable_kind, recovery_mode, recoverable_amount, offset_entry_id, created_at, settled_on, state]
+      properties:
+        recoverable_id: { $ref: "#/components/schemas/Uuid" }
+        partner_id: { $ref: "#/components/schemas/Uuid" }
+        partner_code: { type: string }
+        source_entry_id: { $ref: "#/components/schemas/Uuid" }
+        recoverable_kind: { type: string, enum: [unpaid_tds, clawback, repriced] }
+        recovery_mode: { type: string, enum: [offset, receivable] }
+        recoverable_amount: { $ref: "#/components/schemas/Money" }
+        offset_entry_id: { type: [string, "null"], format: uuid, description: "The payout entry that takes it off a payout; null for a receivable." }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        settled_on: { type: [string, "null"], format: date, description: "IST date a receivable was paid; null until then, and for an offset." }
+        state: { type: string, enum: [receivable, settled, unbatched, in_batch, recovered] }
+    CommissionRecoverableList:
+      type: object
+      description: One page of what cut and pay left owing.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/CommissionRecoverable" }
+        meta: { $ref: "#/components/schemas/ListMeta" }
+    CommissionRecoverableSettlement:
+      type: object
+      description: A receivable paid in another system, as finance records it.
+      required: [settled_on, reference]
+      properties:
+        settled_on: { $ref: "#/components/schemas/IsoDate" }
+        reference: { type: string, minLength: 1, maxLength: 100, description: "Reference of the payment in the other system." }
     CommissionAdjustmentRequest:
       type: object
       description: A signed, non-zero adjustment for a partner and its reason.

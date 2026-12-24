@@ -251,6 +251,20 @@ export const createRule = (body: object) => call<RuleRow>("POST", "/commission-r
 export const approveRule = (id: string) => call<RuleRow>("POST", `/commission-rules/${seg(id)}/approve`, { body: {} });
 export const listEntries = (filter: { kind: string; state: string; partner?: string }, after?: string, signal?: AbortSignal) =>
   getJson<Page<EntryRow>>("/commission-entries", { ...pageQuery(25, after), "filter[kind]": blank(filter.kind), "filter[state]": blank(filter.state), "filter[partner]": filter.partner }, signal);
+export interface RecoverableRow {
+  readonly recoverable_id: string;
+  readonly partner_id: string;
+  readonly partner_code: string;
+  readonly recoverable_kind: "unpaid_tds" | "clawback" | "repriced";
+  readonly recovery_mode: "offset" | "receivable";
+  readonly recoverable_amount: string;
+  readonly created_at: string;
+  readonly settled_on: string | null;
+  readonly state: "receivable" | "settled" | "unbatched" | "in_batch" | "recovered";
+}
+export const listRecoverables = (partner: string | undefined, after: string | undefined, signal?: AbortSignal) =>
+  getJson<Page<RecoverableRow>>("/commission-recoverables", { ...pageQuery(25, after), "filter[partner]": partner }, signal);
+export const settleRecoverable = (id: string, body: { settled_on: string; reference: string }) => call<RecoverableRow>("POST", `/commission-recoverables/${seg(id)}/settle`, { body });
 export const recompute = (id: string) => call<{ readonly result: string }>("POST", `/commission-entries/${seg(id)}/recompute`, { body: {} });
 export const listTaxProfiles = (id: string, signal?: AbortSignal) => getJson<Page<TaxProfileRow>>(`/partners/${seg(id)}/tax-profile`, undefined, signal);
 export const putTaxProfile = (id: string, body: object) => call<TaxProfileRow>("PUT", `/partners/${seg(id)}/tax-profile`, { body });

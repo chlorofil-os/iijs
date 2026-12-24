@@ -32,6 +32,9 @@ import { createRules, ruleRoutes } from "../commission/rules/index.js";
 import { sectionExists, taxRateRoutes } from "../commission/tax-rates/index.js";
 import { RECOVERY, createEntries, entryRoutes, subscribeCommission } from "../commission/entries/index.js";
 import type { CompanyTax, Entries, Entry, Recoverable, RecoveryMode } from "../commission/entries/index.js";
+import { createStatements } from "../commission/statements/index.js";
+import type { Statements } from "../commission/statements/index.js";
+import type { Documents } from "../platform/documents/index.js";
 
 const TODAY = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const SECTION = `CNP ${randomUUID().slice(0, 8)}`;
@@ -47,6 +50,7 @@ let app: App;
 let booking: Booking;
 let entries: Entries;
 let payouts: Payouts;
+let statements: Statements;
 let insurer: string;
 let ops: string;
 let finance: string;
@@ -136,6 +140,9 @@ beforeAll(async () => {
     getKycMasked: async () => ({ bank_account_masked: "********9012", ifsc_code: "SBIN0001234", account_holder_name: "Ravi Das" }),
   } as unknown as Kyc;
   payouts = createPayouts({ entries, partners, kyc, users, booking, events, requestInvoice: async () => undefined });
+  // The statement only, built from the ledger: no file is printed or stored here.
+  statements = createStatements({ db, jobs, documents: { registerOwnerPolicy: () => undefined } as unknown as Documents, storage: {} as never, pdf: {} as never, entries, payouts, partners, users, booking,
+    company: async () => ({ legalName: null, gstin: null }) });
   const company = async (): Promise<CompanyTax> => ({ stateCode: "21", isReverseCharge: false, recovery });
   subscribeCommission({ events, jobs, entries, booking, company });
   app = await createApp({
@@ -143,7 +150,7 @@ beforeAll(async () => {
     guards: { access: createAccessGuard(async (request) => principals.get(String(request.headers["x-test-user"])) ?? null), stepUp: () => async () => undefined },
   });
   app.register("/api/v1", [...taxRateRoutes(db), ...taxProfileRoutes({ db, partners, sectionExists }), ...ruleRoutes({ db, rules, booking, partners }),
-    ...entryRoutes({ db, entries, company, describe: async () => () => ({ partner_code: "", insurer_policy_number: null }) })]);
+    ...entryRoutes({ db, entries, company, describe: async () => (row) => ({ partner_code: `code of ${row.partner_id}`, insurer_policy_number: null }) })]);
   await app.server.ready();
   for (const name of ["partners", "policies", "commissions", "payouts"]) await sqlAs(`update platform.module_access set enabled = array_append(enabled, '${name}') where not '${name}' = any (enabled)`);
   insurer = (await sqlAs("select insurer_id from catalog.insurers where is_active and lines_of_business @> array['motor'] order by slug limit 1")).rows[0]?.["insurer_id"] ?? "";
@@ -182,9 +189,12 @@ describe("COM-04 cut and pay: offset against the next payouts", () => {
     await system((trx) => payouts.approveBatch(trx, checker, batch.batch_id, { stateCode: "21", isReverseCharge: false, legalName: "Test Broking Ltd", gstin: null, sacCode: "997161", invoicePrefix: "CNP" }));
     // The recovery is no commission: the invoice's taxable value is the policy's commission alone, the TDS taken back only lowers the payable.
     const snapshot = JSON.parse((await sqlAs(`select invoice_snapshot::text as snapshot from commission.batches where batch_id = '${batch.batch_id}'`)).rows[0]?.["snapshot"] ?? "{}") as
-      { commission_amount: string; gross_amount: string; tds_amount: string; payable_amount: string; lines: { entry_id: string; taxable_amount: string }[] };
+      { commission_amount: string; gross_amount: string; tds_amount: string; payable_amount: string; lines: { entry_id: string; description: string; taxable_amount: string }[] };
     expect(snapshot).toMatchObject({ commission_amount: "630.00", gross_amount: "630.00", tds_amount: "12.60", payable_amount: "604.80" });
-    expect(snapshot.lines.find((line) => line.entry_id === offset?.entry_id)?.taxable_amount).toBe("0.00");
+    // The document and the statement name the recovery as a deduction of its own.
+    expect(snapshot.lines.find((line) => line.entry_id === offset?.entry_id)).toMatchObject({ description: "Cut-and-pay recovery", taxable_amount: "0.00" });
+    const statement = await system<Awaited<ReturnType<Statements["buildStatement"]>>>((trx) => statements.buildStatement(trx, id, "2026-12-01", "2026-12-31"));
+    expect(statement.entries.filter((entry) => entry.entry_id === offset?.entry_id).map((entry) => entry.entry_kind)).toEqual(["cut_and_pay_recovery"]);
     await asOps((trx) => payouts.setReference(trx, batch.batch_id, { reference: `UTR${String(randomInt(1e9, 1e10))}`, paidOn: TODAY }));
     expect((await owed(id))[0]?.state).toBe("recovered");
     expect(await totals(id)).toEqual({ outstandingAmount: "0.00", receivableAmount: "0.00" });
@@ -280,7 +290,7 @@ describe("COM-04 cut and pay: a receivable settled outside the payouts", () => {
     expect((await settle(finance, clawback?.recoverable_id ?? "", { settled_on: TODAY, reference: " " })).statusCode).toBe(422);
     const done = await settle(finance, clawback?.recoverable_id ?? "");
     expect(done.statusCode, done.body).toBe(200);
-    expect(done.json()).toMatchObject({ recoverable_id: clawback?.recoverable_id, state: "settled", settled_on: TODAY });
+    expect(done.json()).toMatchObject({ recoverable_id: clawback?.recoverable_id, partner_code: `code of ${id}`, state: "settled", settled_on: TODAY });
     expect((await settle(finance, clawback?.recoverable_id ?? "")).statusCode).toBe(409);
 
     expect(await totals(id)).toEqual({ outstandingAmount: "12.60", receivableAmount: "12.60" });
@@ -305,7 +315,7 @@ describe("COM-04 cut and pay: a receivable settled outside the payouts", () => {
     const other = await partner();
     const listed = await call(finance, "GET", `/commission-recoverables?filter[partner]=${id}`);
     expect(listed.statusCode, listed.body).toBe(200);
-    expect(listed.json<{ data: Recoverable[] }>().data.map((row) => [row.recoverable_kind, row.state])).toEqual([["unpaid_tds", "receivable"]]);
+    expect(listed.json<{ data: (Recoverable & { partner_code: string })[] }>().data.map((row) => [row.partner_code, row.recoverable_kind, row.state])).toEqual([[`code of ${id}`, "unpaid_tds", "receivable"]]);
     const theirs = await call(partnerUsers.get(other) ?? "", "GET", `/commission-recoverables?filter[partner]=${id}`);
     expect(theirs.statusCode, theirs.body).toBe(200);
     expect(theirs.json<{ data: Recoverable[] }>().data).toEqual([]);

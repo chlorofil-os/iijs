@@ -521,6 +521,7 @@ interface ImportJobData { jobId: string; cached: { status: string; rows: number;
   5. Menus and actions are permission-driven from `/me` roles; the server still enforces every rule.
   6. Large collections are tables inside a full view, never child cards.
   7. `partner-ref.cached.name` is a display name for staff workspaces *(doc 13 §3 says summaries hold no PII and names stay in `data`: the name is in `data.cached`, not in `summary`)*.
+  8. `commission` tool: Ledger and Cut and pay for finance and partners, Rules for staff, Tax rates for finance. Cut and pay lists what cut and pay left owing (`GET /commission-recoverables`, a partner its own) with its state; finance records a receivable paid in another system (`POST /commission-recoverables/{id}/settle`); no money is moved *(confirm, OQ-77)*.
 - **Errors:** `step_up_required` handled by WEB-06; API field errors inline; an import's row errors as a downloadable report.
 - **Tests:** e2e `MIS` and `finance` suites: onboard → book → payout without database access; a finance user cannot approve an own batch.
 

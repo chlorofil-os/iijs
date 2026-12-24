@@ -1616,6 +1616,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/commission-recoverables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what cut and pay left owing
+         * @description Newest first; a partner sees its own. A positive amount is owed by the partner, a negative one to it.
+         */
+        get: operations["financeListRecoverables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commission-recoverables/{id}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Recoverable id. */
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that a receivable was paid outside the payouts
+         * @description Once per receivable (`409` again); `settled_on` lies between the day it was owed and today
+         *     (`422`). An amount taken off a payout is settled by that payout (`409`). No money is moved.
+         *
+         */
+        post: operations["financeSettleRecoverable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/commission-entries/{id}/recompute": {
         parameters: {
             query?: never;
@@ -2935,7 +2980,7 @@ export interface components {
                 posted_on: components["schemas"]["IsoDate"];
                 commission_period_on: components["schemas"]["IsoDate"];
                 /** @enum {string} */
-                entry_kind: "accrual" | "no_rule" | "reversal" | "adjustment" | "owed_again";
+                entry_kind: "accrual" | "no_rule" | "reversal" | "adjustment" | "owed_again" | "cut_and_pay_recovery";
                 /** @enum {string} */
                 settlement_method: "payout" | "cut_and_pay";
                 insurer_policy_number: string | null;
@@ -3366,6 +3411,42 @@ export interface components {
         CommissionEntryList: {
             data: components["schemas"]["CommissionLedgerEntry"][];
             meta: components["schemas"]["ListMeta"];
+        };
+        /** @description What a cut-and-pay entry leaves the partner owing (positive) or owed (negative), with its derived state. */
+        CommissionRecoverable: {
+            recoverable_id: components["schemas"]["Uuid"];
+            partner_id: components["schemas"]["Uuid"];
+            partner_code: string;
+            source_entry_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            recoverable_kind: "unpaid_tds" | "clawback" | "repriced";
+            /** @enum {string} */
+            recovery_mode: "offset" | "receivable";
+            recoverable_amount: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description The payout entry that takes it off a payout; null for a receivable.
+             */
+            offset_entry_id: string | null;
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: date
+             * @description IST date a receivable was paid; null until then, and for an offset.
+             */
+            settled_on: string | null;
+            /** @enum {string} */
+            state: "receivable" | "settled" | "unbatched" | "in_batch" | "recovered";
+        };
+        /** @description One page of what cut and pay left owing. */
+        CommissionRecoverableList: {
+            data: components["schemas"]["CommissionRecoverable"][];
+            meta: components["schemas"]["ListMeta"];
+        };
+        /** @description A receivable paid in another system, as finance records it. */
+        CommissionRecoverableSettlement: {
+            settled_on: components["schemas"]["IsoDate"];
+            /** @description Reference of the payment in the other system. */
+            reference: string;
         };
         /** @description A signed, non-zero adjustment for a partner and its reason. */
         CommissionAdjustmentRequest: {
@@ -6614,6 +6695,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommissionEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    financeListRecoverables: {
+        parameters: {
+            query?: {
+                /** @description Number of items per page. */
+                "page[size]"?: components["parameters"]["PageSize"];
+                /** @description Cursor from `meta.next` of the previous page. */
+                "page[after]"?: components["parameters"]["PageAfter"];
+                /** @description Only amounts of this partner. */
+                "filter[partner]"?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of amounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRecoverableList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    financeSettleRecoverable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description CSRF token. Required with the cookie session, not used with a bearer token. */
+                "X-XSRF-TOKEN"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                /** @description Recoverable id. */
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionRecoverableSettlement"];
+            };
+        };
+        responses: {
+            /** @description The settled receivable. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionRecoverable"];
                 };
             };
             400: components["responses"]["BadRequest"];

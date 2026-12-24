@@ -23,10 +23,12 @@ const MOTOR_ONLY: ReadonlySet<string> = new Set(["rc", "vehicle_photo"]);
 const reason = z.string().trim().min(1).max(500);
 const cancelBody = z.strictObject({ cancelled_on: isoDate, reason });
 const endorseBody = z.strictObject({ effective_on: isoDate, reason, changes: patchSchema.refine((value) => Object.keys(value).length > 0, "Name at least one change") });
-const listQuery = z.object({ ...pageShape, ...filterShape({
+/** The filters of `GET /policies`, also those of its export (RPT-01 `GET /policies/export`). */
+export const policyListFilters = filterShape({
   partner: z.uuid(), insurer: z.uuid(), lob: z.enum(["motor", "health", "non_motor"]), vehicle_class: motorSchema.shape.vehicle_class_code, cover_type: motorSchema.shape.cover_type,
   status: z.enum(["booked", "cancelled"]), report_from: isoDate, report_to: isoDate, start_from: isoDate, start_to: isoDate, q: z.string().trim().min(2).max(100),
-}) });
+});
+const listQuery = z.object({ ...pageShape, ...policyListFilters });
 
 /** Staff handle every policy's documents; a partner reads and adds to its own. Row level security has already chosen the policies. */
 export const policyDocumentPolicy: DocumentOwnerPolicy = {

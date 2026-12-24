@@ -1,11 +1,13 @@
-/** RPT-01 the routes: dashboards, reports and their files. A role asks only for what its list names; a partner only for itself. */
+/** RPT-01 the routes: dashboards, reports, the policy list and their files. A role asks only for what its list names; a partner only for itself. */
 import { z } from "zod";
 import { audit } from "../../platform/audit/index.js";
-import { accessFor, actorOf, isStaff, principalOf, requireModule, type Principal, type RoleName } from "../../platform/authz/index.js";
+import { accessFor, actorOf, isStaff, ownPartnerId, principalOf, requireModule, type Principal, type RoleName } from "../../platform/authz/index.js";
 import type { Database } from "../../platform/db/index.js";
-import { isoDate, pageOf, pageShape, paginate, problem, route } from "../../platform/http/index.js";
+import { filtersOf, isoDate, pageOf, pageShape, paginate, problem, route } from "../../platform/http/index.js";
 import type { Route } from "../../platform/http/index.js";
 import { type ColumnDef, tableFile } from "../../platform/tabular/index.js";
+import { policyListFilters } from "../../policies/booking/index.js";
+import { POLICY_COLUMNS, policyRows } from "./export.js";
 import { DASHBOARDS, type DashboardName, REPORTS, type Report, type ReportName, runReport, type Scope } from "./reports.js";
 
 export { DASHBOARDS, REPORTS, runReport } from "./reports.js";
@@ -14,6 +16,7 @@ const MAX_EXPORT_ROWS = 50_000;
 const period = z.object({ from: isoDate, to: isoDate });
 const ordered = (value: { from: string; to: string }): boolean => value.to >= value.from && Date.parse(value.to) - Date.parse(value.from) <= 3 * 366 * 86_400_000;
 const PERIOD_RULE = { path: ["to"], message: "Must follow the start by three years at most" };
+const policyExportQuery = z.object({ ...policyListFilters, format: z.enum(["xlsx", "csv"]).default("xlsx") });
 
 function scopeOf(principal: Principal, roles: readonly RoleName[], asked: { from: string; to: string }): Scope {
   if (!principal.roles.some((role) => roles.includes(role))) throw problem("forbidden");
@@ -60,6 +63,22 @@ export function reportRoutes(db: Database): Route[] {
         });
         const file = await tableFile(query.format, report.columns.map(({ key, label }) => ({ key, header: label, kind: kindOf(key) }) as ColumnDef), rows);
         void reply.type(file.mediaType).header("Cache-Control", "private, no-store").header("Content-Disposition", `attachment; filename="${name} ${query.from} ${query.to}.${query.format}"`);
+        return file.bytes;
+      } }),
+    // The policy list of the Policies card as a file: it needs the `policies` module, not `reporting` (confirm: OQ-79).
+    route({ method: "GET", path: "/policies/export", access: accessFor("GET", "/policies/export"), query: policyExportQuery,
+      handler: async ({ request, query, reply }) => {
+        const filters = filtersOf(query);
+        const rows = await db.withTransaction(actorOf(request), async (trx) => {
+          await requireModule(trx, "policies");
+          const found = await policyRows(trx, filters, ownPartnerId(request), MAX_EXPORT_ROWS + 1);
+          if (found.length > MAX_EXPORT_ROWS) throw problem("validation_failed", { errors: { "filter[report_from]": ["Choose a shorter period"] } });
+          // The names of the filters, not their values: `q` may be a customer's name.
+          await audit(trx, { action: "report_exported", entityType: "report", entityId: "policies", metadata: { format: query.format, filters: Object.keys(filters).sort(), rows: found.length } });
+          return found;
+        });
+        const file = await tableFile(query.format, POLICY_COLUMNS, rows);
+        void reply.type(file.mediaType).header("Cache-Control", "private, no-store").header("Content-Disposition", `attachment; filename="Policies.${query.format}"`);
         return file.bytes;
       } }),
   ];

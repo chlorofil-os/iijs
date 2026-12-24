@@ -187,6 +187,8 @@ export const CONSOLE_STRINGS = {
   "policies.fromQuote": "Filled in from quote {id}. Check the premium against the policy the insurer issued.",
   "policies.none": "No policies found.",
   "policies.search": "Policy number, vehicle or name",
+  "policies.export.xlsx": "Download XLSX",
+  "policies.export.csv": "Download CSV",
   "policies.number": "Policy number",
   "policies.partner": "Partner",
   "policies.partnerCode": "Partner code",

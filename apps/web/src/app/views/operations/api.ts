@@ -145,6 +145,8 @@ export const decideDocument = (base: string, id: string, body: object) => call<D
 
 export const listPolicies = (filter: { q: string; status: string; partner?: string }, after?: string, signal?: AbortSignal) =>
   getJson<Page<PolicyRow>>("/policies", { ...pageQuery(25, after), "filter[q]": blank(filter.q), "filter[status]": blank(filter.status), "filter[partner]": filter.partner }, signal);
+/** The list with the search applied, as a file the server makes (RPT-01), opened as a download. */
+export const policiesFileUrl = (q: string, format: "xlsx" | "csv") => apiUrl("/policies/export", { "filter[q]": blank(q), format });
 export const getPolicy = (id: string, signal?: AbortSignal) => getJson<PolicyDetail>(`/policies/${seg(id)}`, undefined, signal);
 export interface QuoteRow {
   readonly id: string;

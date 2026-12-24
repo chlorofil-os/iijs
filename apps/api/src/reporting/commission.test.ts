@@ -535,6 +535,51 @@ describe("RPT-01 reports", () => {
     for (const name of ["business", "quotes", "finance"]) expect([name, (await call(finance, "GET", `/dashboard/${name}?from=2026-12-01&to=2026-12-31`)).json<{ series: { points: unknown[] }[] }>().series[0]?.points.length]).toEqual([name, 31]);
     expect((await call(finance, "GET", "/dashboard/business?from=1990-01-01&to=2026-12-31")).statusCode).toBe(422);
   });
+
+  it("exports the policy list as a file with names, by the filters of the list, a partner's own policies only, audited", async () => {
+    const [mine, other] = [await partner(), await partner()];
+    const word = Array.from({ length: 10 }, () => String.fromCharCode(97 + randomInt(26))).join("");
+    const holder = `Holder ${word}`;
+    const number = () => `EXP/${randomUUID().toUpperCase()}`;
+    const [first, second, third] = [number(), number(), number()];
+    await book(mine.id, "1500.00", "3200.00", { insurer_policy_number: first, policyholder: { full_name: holder, mobile_number: `9${String(randomInt(1e8, 1e9))}` } });
+    await book(mine.id, "1500.00", "3200.00", { insurer_policy_number: second });
+    await book(other.id, "1500.00", "3200.00", { insurer_policy_number: third });
+    const code = (await sqlAs(`select partner_code from partners.partners where partner_id = '${mine.id}'`)).rows[0]?.["partner_code"];
+    const numbers = (answer: { rawPayload: Buffer }) => lines(answer).slice(1).map((line) => line.split(",")[0]);
+
+    const own = await call(mine.userId, "GET", "/policies/export?format=csv");
+    expect([own.statusCode, own.headers["content-disposition"], own.headers["cache-control"]]).toEqual([200, 'attachment; filename="Policies.csv"', "private, no-store"]);
+    expect(String(own.headers["content-type"])).toMatch(/^text\/csv/);
+    expect(lines(own)[0]).toBe("Policy number,Status,Partner,Insurer,Customer,Line of business,Vehicle class,Cover,Registration number,Make,Model,Reporting date,Start,End,OD premium,TP premium,Net premium");
+    expect(numbers(own).sort()).toEqual([first, second].sort());
+    const row = lines(own).find((line) => line.startsWith(`${first},`)) ?? "";
+    expect(row.startsWith(`${first},booked,${code ?? ""},`)).toBe(true);
+    expect(row.endsWith(`,${holder},motor,private-car,comprehensive,OD02AB1234,Maruti,Swift,2026-12-01,2026-12-01,2027-11-30,1500.00,3200.00,4700.00`)).toBe(true);
+    // A partner filter given by a partner narrows, never widens.
+    expect(numbers(await call(mine.userId, "GET", `/policies/export?format=csv&filter[partner]=${other.id}`))).toEqual([]);
+
+    // The rows of the list for the same filters, in its order.
+    const asFinance = (filters: object) => db.withTransaction({ kind: "staff", userId: finance }, (trx) => booking.listPolicies(trx, { limit: 100, ...filters }));
+    for (const filters of [{ partner: mine.id }, { partner: mine.id, q: word.slice(2, 8) }, { partner: mine.id, status: "cancelled" }, { partner: other.id, insurer, lob: "motor" }] as const) {
+      const query = Object.entries(filters).map(([key, value]) => `filter[${key}]=${encodeURIComponent(value)}`).join("&");
+      const file = await call(finance, "GET", `/policies/export?format=csv&${query}`);
+      expect([query, file.statusCode, numbers(file)]).toEqual([query, 200, (await asFinance(filters)).map((policy) => policy.insurer_policy_number)]);
+    }
+    expect(numbers(await call(finance, "GET", `/policies/export?format=csv&filter[partner]=${other.id}`))).toEqual([third]);
+    expect(numbers(await call(finance, "GET", `/policies/export?format=csv&filter[q]=${word.slice(2, 8)}`))).toEqual([first]);
+
+    const workbook = await call(finance, "GET", `/policies/export?filter[partner]=${mine.id}`);
+    expect([workbook.statusCode, workbook.headers["content-disposition"], workbook.rawPayload.subarray(0, 2).toString()]).toEqual([200, 'attachment; filename="Policies.xlsx"', "PK"]);
+    const { rows } = await sqlAs(`select actor_user_id, metadata from platform.audit_log where action_name = 'report_exported' and entity_id = 'policies' order by audit_log_id desc limit 1`);
+    expect(rows[0]).toEqual({ actor_user_id: finance, metadata: { format: "xlsx", filters: ["partner"], rows: 2 } });
+    // The audit row names the filters, not what was searched for.
+    expect((await sqlAs(`select count(*)::int as n from platform.audit_log where action_name = 'report_exported' and metadata::text like '%${word.slice(2, 8)}%'`)).rows[0]?.["n"]).toBe(0);
+
+    expect((await call(finance, "GET", "/policies/export?format=pdf")).statusCode).toBe(422);
+    expect((await call(finance, "GET", "/policies/export?filter[unknown]=1")).statusCode).toBe(422);
+    expect((await call(await person(["tariff_admin"]), "GET", "/policies/export")).statusCode).toBe(403);
+  });
 });
 
 describe("COM-05 payouts", () => {

@@ -1121,6 +1121,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/policies/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The policy list as a file
+         * @description The policies the filters of `GET /policies` choose, newest first, as an XLSX or CSV file
+         *     with the partner code, the insurer and the customer by name. A partner exports its own.
+         *     More than 50 000 policies answer `422` (`errors.filter[report_from]`). Audited.
+         *
+         */
+        get: operations["policiesExportPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies": {
         parameters: {
             query?: never;
@@ -5824,6 +5847,57 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    policiesExportPolicies: {
+        parameters: {
+            query?: {
+                /** @description Only policies of this partner. */
+                "filter[partner]"?: components["schemas"]["Uuid"];
+                /** @description Only policies of this insurer. */
+                "filter[insurer]"?: components["schemas"]["Uuid"];
+                /** @description Only policies of this line of business. */
+                "filter[lob]"?: components["schemas"]["LineOfBusiness"];
+                /** @description Only motor policies of this vehicle class. */
+                "filter[vehicle_class]"?: components["schemas"]["VehicleClassCode"];
+                /** @description Only motor policies of this cover type. */
+                "filter[cover_type]"?: components["schemas"]["PolicyVariant"];
+                /** @description Only booked or only cancelled policies. */
+                "filter[status]"?: "booked" | "cancelled";
+                /** @description Reporting date on or after. */
+                "filter[report_from]"?: components["schemas"]["IsoDate"];
+                /** @description Reporting date on or before. */
+                "filter[report_to]"?: components["schemas"]["IsoDate"];
+                /** @description Start on or after. */
+                "filter[start_from]"?: components["schemas"]["IsoDate"];
+                /** @description Start on or before. */
+                "filter[start_to]"?: components["schemas"]["IsoDate"];
+                /** @description Part of the policy number, registration or policyholder. */
+                "filter[q]"?: string;
+                /** @description The file format. */
+                format?: "xlsx" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies as a file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["FileBytes"];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": components["schemas"]["FileBytes"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
         };
     };
     policiesListPolicies: {

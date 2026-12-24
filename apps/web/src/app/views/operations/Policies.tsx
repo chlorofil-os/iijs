@@ -3,7 +3,7 @@ import { useState } from "react";
 import { formatAmount, formatDate } from "../../locale";
 import { t, tf } from "../../strings";
 import { Button, Chip, DataTable, fieldErrors, Loading, Notice, ProblemBanner, rowsOf, Section, SelectField, TextField, useAction, useLoad } from "../common";
-import { bookPolicy, cancelPolicy, draftFromQuote, getPolicy, getRenewal, type InsurerRow, listInsurers, listPartners, listPolicies, type PolicyDetail, type PolicyDraft, type PolicyRow } from "./api";
+import { bookPolicy, cancelPolicy, draftFromQuote, getPolicy, getRenewal, type InsurerRow, listInsurers, listPartners, listPolicies, policiesFileUrl, type PolicyDetail, type PolicyDraft, type PolicyRow } from "./api";
 import { DocumentsSection, Facts, options, Pages, ReasonForm, useRead, word } from "./parts";
 
 const LINES = ["motor", "health", "non_motor"] as const;
@@ -214,6 +214,9 @@ export function Policies({ canImport, canBook, onOpen, onNew, onImport }: { canI
       }}>
         <div className="min-w-64 flex-1"><TextField label={t("policies.search")} value={q} onChange={setQ} /></div>
         <Button type="submit">{t("common.apply")}</Button>
+        {(["xlsx", "csv"] as const).map((format) => (
+          <a key={format} className="inline-flex min-h-10 items-center rounded-md border border-input px-3 text-sm hover:bg-muted" href={policiesFileUrl(applied, format)} download>{t(`policies.export.${format}`)}</a>
+        ))}
         {canImport ? <Button onClick={onImport}>{t("imports.open")}</Button> : null}
         {canBook ? <Button variant="primary" onClick={onNew}>{t("policies.new")}</Button> : null}
       </form>

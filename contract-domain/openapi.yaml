@@ -8,7 +8,7 @@
 # are added by the phase that builds them. (confirm: the specs do not say where the skeleton stops)
 # The MIS operations the PRT-01 to PRT-03, POL-01 to POL-03, POL-05, COM-01 to COM-06 and RPT-01
 # handlers serve (doc 06 §5 to §7, `/dashboard/{name}` of §8) follow, matched to their route
-# schemas and problem codes. Not yet: `/policies/export` and `/extract/policy` (no handler).
+# schemas and problem codes. Not yet: `/extract/policy` (no handler).
 #
 # Rules for every addition:
 # - one operation per doc 06 table row, operationId <tag><Verb><Noun>, x-roles on every operation;
@@ -1951,7 +1951,80 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
-  # ---- Policies (doc 06 §6; POL-01 to POL-03, POL-05) -----------------------------------------
+  # ---- Policies (doc 06 §6; POL-01 to POL-03, POL-05; the export RPT-01) ---------------------
+  /policies/export:
+    get:
+      tags: [policies]
+      operationId: policiesExportPolicies
+      summary: The policy list as a file
+      description: |
+        The policies the filters of `GET /policies` choose, newest first, as an XLSX or CSV file
+        with the partner code, the insurer and the customer by name. A partner exports its own.
+        More than 50 000 policies answer `422` (`errors.filter[report_from]`). Audited.
+      x-roles: [operations, finance, super_admin, partner]
+      parameters:
+        - name: "filter[partner]"
+          in: query
+          description: Only policies of this partner.
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: "filter[insurer]"
+          in: query
+          description: Only policies of this insurer.
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: "filter[lob]"
+          in: query
+          description: Only policies of this line of business.
+          schema: { $ref: "#/components/schemas/LineOfBusiness" }
+        - name: "filter[vehicle_class]"
+          in: query
+          description: Only motor policies of this vehicle class.
+          schema: { $ref: "#/components/schemas/VehicleClassCode" }
+        - name: "filter[cover_type]"
+          in: query
+          description: Only motor policies of this cover type.
+          schema: { $ref: "#/components/schemas/PolicyVariant" }
+        - name: "filter[status]"
+          in: query
+          description: Only booked or only cancelled policies.
+          schema: { type: string, enum: [booked, cancelled] }
+        - name: "filter[report_from]"
+          in: query
+          description: Reporting date on or after.
+          schema: { $ref: "#/components/schemas/IsoDate" }
+        - name: "filter[report_to]"
+          in: query
+          description: Reporting date on or before.
+          schema: { $ref: "#/components/schemas/IsoDate" }
+        - name: "filter[start_from]"
+          in: query
+          description: Start on or after.
+          schema: { $ref: "#/components/schemas/IsoDate" }
+        - name: "filter[start_to]"
+          in: query
+          description: Start on or before.
+          schema: { $ref: "#/components/schemas/IsoDate" }
+        - name: "filter[q]"
+          in: query
+          description: Part of the policy number, registration or policyholder.
+          schema: { type: string, minLength: 2, maxLength: 100 }
+        - name: format
+          in: query
+          description: The file format.
+          schema: { type: string, enum: [xlsx, csv], default: xlsx }
+      responses:
+        "200":
+          description: The policies as a file.
+          content:
+            text/csv:
+              schema: { $ref: "#/components/schemas/FileBytes" }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { $ref: "#/components/schemas/FileBytes" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableContent" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /policies:
     get:
       tags: [policies]

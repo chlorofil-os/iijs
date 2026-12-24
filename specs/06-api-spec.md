@@ -143,7 +143,7 @@ The bundle includes `ncb_transfer_enabled`, `rate_card_rounding` and `insurer_ro
 | GET/POST | `/policies/{id}/documents` | role-scoped | `current_policy`, `prior_policy`, `rc`, `vehicle_photo` (rows of `documents`, versioned) |
 | GET/POST | `/policies/import` (`?dry_run=true|false`, dry run by default) | operations | GET: the CSV template; POST: multipart CSV/XLSX → `202 {job_id, rows}`; `GET /import-jobs/{id}` (state and row errors report, kept 30 days) |
 | POST | `/extract/policy` | operations; partner (own if booking enabled) | multipart policy PDF or image → `202 {job_id}`; the job result, read from `GET /import-jobs/{id}`, is a booking **draft** with per-field confidence (AI-1, doc 13 §9). Nothing is booked: the user confirms the draft through `POST /policies`, which applies every booking rule |
-| GET | `/policies/export?…` | role-scoped | server XLSX/CSV |
+| GET | `/policies/export?…` | role-scoped | server XLSX/CSV (`format` `xlsx`, the default, or `csv`) of the policies the filters of `GET /policies` choose, newest first, with partner code, insurer and customer by name; at most 50 000 (`422`); audited (RPT-01, OQ-79) |
 | GET | `/policyholders`, `/policyholders/{id}` | role-scoped | own partner's policyholders (de-dup `(partner_id, mobile_number)`) |
 
 ## 7. Finance

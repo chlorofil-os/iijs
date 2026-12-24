@@ -25,7 +25,7 @@ P0 skeleton (the shared conventions, the seven tags and the operations of the ca
 `/app-config`, catalog reads, `/tariff/bundle`, quotes and comparisons), the tariff
 administration, and the MIS operations the partner, policy, commission, payout, renewal and
 report handlers serve (doc 06 §5 to §7 and `/dashboard/{name}`). Each later phase adds the doc 06
-rows it builds; `/policies/export` and `/extract/policy` wait for their handlers. The MIS
+rows it builds; `/extract/policy` waits for its handler. The MIS
 schemas carry the member names the routes answer today, some of them stored column names
 *(confirm)*.
 

@@ -32,7 +32,6 @@ PATCH /me ANY - -
 DELETE /me ANY - -
 GET /me/export ANY - -
 DELETE /me/consents/{purpose} ANY - -
-GET /policies/export OPS_FIN own -
 POST /extract/policy OPS own -
 GET /users ADMIN - -
 POST /users ADMIN - user_admin

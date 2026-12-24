@@ -6,7 +6,7 @@ import type { FullContext } from "@chlorofil-os/core";
 import { useState } from "react";
 import { formatDate } from "../../locale";
 import { t, tf } from "../../strings";
-import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Modal, ProblemBanner, TextField, useAction, useLoad } from "../common";
+import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Panel, ProblemBanner, TextField, useAction, useLoad } from "../common";
 import { disableUser, inviteUser, listUsers, ROLES, setRoles, type UserRow } from "./api";
 import { roleLabel } from "./format";
 import { useHideOnForbidden } from "./hidden";
@@ -41,7 +41,7 @@ function InviteDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     if (user !== undefined) onDone();
   };
   return (
-    <Modal title={t("admin.users.invite")} onClose={onClose}>
+    <Panel title={t("admin.users.invite")} onClose={onClose}>
       <TextField label={t("admin.users.name")} value={name} onChange={setName} errors={fieldErrors(action.error, "full_name")} />
       <TextField label={t("admin.users.mobile")} value={mobile} onChange={setMobile} inputMode="tel" hint={t("admin.users.mobileHint")} errors={fieldErrors(action.error, "mobile")} />
       <TextField label={t("admin.users.email")} value={email} onChange={setEmail} inputMode="email" errors={fieldErrors(action.error, "email")} />
@@ -53,7 +53,7 @@ function InviteDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
           {t("admin.users.sendInvite")}
         </Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -65,7 +65,7 @@ function RolesDialog({ user, onClose, onDone }: { user: UserRow; onClose: () => 
     if (saved !== undefined) onDone();
   };
   return (
-    <Modal title={tf("admin.users.rolesOf", { name: user.full_name })} onClose={onClose}>
+    <Panel title={tf("admin.users.rolesOf", { name: user.full_name })} onClose={onClose}>
       <RolePicker roles={roles} onChange={setRolesState} />
       <ProblemBanner error={action.error} />
       <div className="flex justify-end gap-2">
@@ -74,7 +74,7 @@ function RolesDialog({ user, onClose, onDone }: { user: UserRow; onClose: () => 
           {t("common.save")}
         </Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

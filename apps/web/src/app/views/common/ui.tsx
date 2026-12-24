@@ -283,7 +283,7 @@ export function Tabs<K extends string>({ tabs, active, onChange, label }: { tabs
   );
 }
 
-/** A modal dialog: Escape and the backdrop close it; focus moves into it when it opens. */
+/** A modal dialog: Escape and the backdrop close it; focus moves into it when it opens. For the step-up prompt alone; a form uses `Panel`. */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -315,6 +315,39 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * A form that opens inside its card, where it was asked for (CONTRIBUTING.md: forms open inside
+ * their card; `Modal` is for the step-up prompt alone). It scrolls into view and takes the focus,
+ * which goes back where it was when it closes; Escape inside it closes it and goes no further.
+ */
+export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const id = useId();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    box.current?.scrollIntoView({ block: "nearest" });
+    box.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true });
+    return () => previous?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <section
+      ref={box}
+      aria-labelledby={id}
+      className="max-w-2xl space-y-4 rounded-lg border border-primary/60 bg-background p-4 text-foreground"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      <h3 id={id} className="text-base font-semibold">
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 

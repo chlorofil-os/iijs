@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { formatAmount, formatDate } from "../../locale";
 import { t, tf } from "../../strings";
-import { Button, Chip, DataTable, fieldErrors, Loading, Modal, Notice, ProblemBanner, SelectField, Tabs, TextField, type Tone, useAction, useLoad } from "../common";
+import { Button, Chip, DataTable, fieldErrors, Loading, Panel, Notice, ProblemBanner, SelectField, Tabs, TextField, type Tone, useAction, useLoad } from "../common";
 import { addTaxRate, approveRule, createRule, type EntryRow, listEntries, listRules, listTaxRates, PARTNER_TYPES, partnerByCode, recompute, type RuleRow, type TaxRateRow } from "./api";
 import { options, Pages, PartnerFilter, word } from "./parts";
 import { Recoverables } from "./Recoverables";
@@ -123,8 +123,8 @@ function NewRule({ onClose, onDone }: { onClose: () => void; onDone: () => void 
     if (made !== undefined) onDone();
   };
   return (
-    <Modal title={t("rules.new")} onClose={onClose}>
-      <div className="grid max-h-96 gap-3 overflow-y-auto sm:grid-cols-2">
+    <Panel title={t("rules.new")} onClose={onClose}>
+      <div className="grid gap-3 sm:grid-cols-2">
         <TextField label={t("rules.partnerCode")} value={form["code"] ?? ""} onChange={(next) => setForm({ ...form, code: next })} errors={unknown ? [t("policies.partnerUnknown")] : []} />
         <SelectField<(typeof PARTNER_TYPES)[number] | ""> label={t("rules.partnerType")} value={type} options={anyOf("partners.type", PARTNER_TYPES)} onChange={setType} disabled={value("code") !== ""} />
         <SelectField label={t("policies.line")} value={line} options={options("policies.line", LINES)} onChange={setLine} />
@@ -141,7 +141,7 @@ function NewRule({ onClose, onDone }: { onClose: () => void; onDone: () => void 
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={action.pending || value("from") === ""} onClick={() => void save()}>{t("rules.propose")}</Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -196,7 +196,7 @@ function NewRate({ onClose, onDone }: { onClose: () => void; onDone: () => void 
     if ((await action.run(() => addTaxRate(body))) !== undefined) onDone();
   };
   return (
-    <Modal title={t("rates.new")} onClose={onClose}>
+    <Panel title={t("rates.new")} onClose={onClose}>
       <SelectField label={t("rates.kind")} value={kind} options={options("rates.kind", TAXES)} onChange={setKind} />
       {kind === "tds" ? (
         <>
@@ -213,7 +213,7 @@ function NewRate({ onClose, onDone }: { onClose: () => void; onDone: () => void 
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={action.pending || value("rate") === "" || value("from") === ""} onClick={() => void save()}>{t("common.save")}</Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

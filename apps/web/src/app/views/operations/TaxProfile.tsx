@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { formatDate } from "../../locale";
 import { t, tf } from "../../strings";
-import { Button, CheckField, DataTable, fieldErrors, Loading, Modal, ProblemBanner, Section, SelectField, TextField, useAction, useLoad } from "../common";
+import { Button, CheckField, DataTable, fieldErrors, Loading, Panel, ProblemBanner, Section, SelectField, TextField, useAction, useLoad } from "../common";
 import { listTaxProfiles, putTaxProfile, type TaxProfileRow } from "./api";
 import { options, word } from "./parts";
 
@@ -26,7 +26,7 @@ function NewProfile({ partnerId, onClose, onDone }: { partnerId: string; onClose
     if (done !== undefined) onDone();
   };
   return (
-    <Modal title={t("taxes.new")} onClose={onClose}>
+    <Panel title={t("taxes.new")} onClose={onClose}>
       {text("valid_from", t("taxes.from"))}
       <SelectField label={t("rates.category")} value={category} options={options("rates.category", CATEGORIES)} onChange={setCategory} />
       <SelectField label={t("rates.pan")} value={pan} options={options("rates.pan", PAN_STATES)} onChange={setPan} />
@@ -39,7 +39,7 @@ function NewProfile({ partnerId, onClose, onDone }: { partnerId: string; onClose
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={action.pending} onClick={() => void save()}>{t("common.save")}</Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

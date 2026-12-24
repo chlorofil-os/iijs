@@ -3,7 +3,7 @@
 // server.
 import { useState } from "react";
 import { t, tf } from "../../strings";
-import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Modal, ProblemBanner, TextField, useAction, useLoad } from "../common";
+import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Panel, ProblemBanner, TextField, useAction, useLoad } from "../common";
 import { addInsurer, type AdminInsurer, listAllInsurers, patchInsurer, uploadLogo } from "./api";
 import { useHideOnForbidden } from "./hidden";
 
@@ -32,7 +32,7 @@ function AddDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
     if (added !== undefined) onDone();
   };
   return (
-    <Modal title={t("admin.insurers.add")} onClose={onClose}>
+    <Panel title={t("admin.insurers.add")} onClose={onClose}>
       <TextField label={t("admin.insurers.name")} value={name} onChange={setName} errors={fieldErrors(action.error, "name")} />
       <TextField label={t("admin.insurers.slug")} value={slug} onChange={setSlug} hint={t("admin.insurers.slugHint")} errors={fieldErrors(action.error, "slug")} />
       <LobPicker lobs={lobs} onChange={setLobs} />
@@ -43,7 +43,7 @@ function AddDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
           {t("admin.insurers.add")}
         </Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -62,7 +62,7 @@ function EditDialog({ insurer, onClose, onDone }: { insurer: AdminInsurer; onClo
     if (done === true) onDone();
   };
   return (
-    <Modal title={tf("admin.insurers.editTitle", { slug: insurer.slug })} onClose={onClose}>
+    <Panel title={tf("admin.insurers.editTitle", { slug: insurer.slug })} onClose={onClose}>
       <TextField label={t("admin.insurers.name")} value={name} onChange={setName} errors={fieldErrors(action.error, "name")} />
       <LobPicker lobs={lobs} onChange={setLobs} />
       <CheckField label={t("admin.insurers.active")} checked={active} onChange={setActive} />
@@ -77,7 +77,7 @@ function EditDialog({ insurer, onClose, onDone }: { insurer: AdminInsurer; onClo
           {t("common.save")}
         </Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

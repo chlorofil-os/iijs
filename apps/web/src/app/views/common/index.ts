@@ -15,6 +15,7 @@ export {
   Loading,
   Modal,
   Notice,
+  Panel,
   ProblemBanner,
   Section,
   SelectField,

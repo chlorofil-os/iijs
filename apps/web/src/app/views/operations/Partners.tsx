@@ -3,11 +3,11 @@ import { useState } from "react";
 import { isProblem } from "../../api-client";
 import { formatDate } from "../../locale";
 import { t } from "../../strings";
-import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Modal, Notice, ProblemBanner, Section, SelectField, TextField, type Tone, useAction, useLoad } from "../common";
+import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Panel, Notice, ProblemBanner, Section, SelectField, TextField, type Tone, useAction, useLoad } from "../common";
 import { createPartner, getKyc, getPartner, type KycDetails, listPartners, MOVES, movePartner, type Partner, PARTNER_STATUSES, PARTNER_TYPES, type PartnerStatus, type PartnerType, patchPartner, putKyc, resendInvite } from "./api";
 import { StatementSection } from "./Statement";
 import { TaxProfileSection } from "./TaxProfile";
-import { DocumentsSection, Facts, options, Pages, ReasonDialog, useRead, word } from "./parts";
+import { DocumentsSection, Facts, options, Pages, ReasonForm, useRead, word } from "./parts";
 
 const TONES: Readonly<Record<PartnerStatus, Tone>> = { draft: "neutral", pending_kyc: "warning", rejected: "danger", active: "success", inactive: "neutral", suspended: "danger", terminated: "neutral" };
 
@@ -50,9 +50,9 @@ function KycDialog({ partnerId, recorded, onClose, onDone }: { partnerId: string
     if ((await action.run(() => putKyc(partnerId, body))) !== undefined) onDone();
   };
   return (
-    <Modal title={t("kyc.title")} onClose={onClose}>
+    <Panel title={t("kyc.title")} onClose={onClose}>
       {recorded ? <Notice tone="warning">{t("kyc.keep")} {t("kyc.warning")}</Notice> : null}
-      <div className="grid max-h-96 gap-3 overflow-y-auto sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {KYC_FIELDS.map(([key, label]) => (
           <TextField key={key} label={t(label)} value={form[key] ?? ""} autoComplete="off" errors={fieldErrors(action.error, key)}
             onChange={(value) => setForm({ ...form, [key]: CAPITALS.has(key) ? value.toUpperCase() : value })} />
@@ -63,7 +63,7 @@ function KycDialog({ partnerId, recorded, onClose, onDone }: { partnerId: string
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={action.pending || Object.values(form).every((value) => value.trim() === "")} onClick={() => void save()}>{t("common.save")}</Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -136,7 +136,7 @@ export function PartnerPage({ partnerId, canEdit, isFinance, onRead }: { partner
       {isFinance ? <TaxProfileSection partnerId={partnerId} /> : null}
       <StatementSection partnerId={partnerId} />
       {moving === undefined ? null : (
-        <ReasonDialog title={word("partners.move", moving)} body={word("partners.effect", moving)} confirm={word("partners.move", moving)} onClose={() => setMoving(undefined)}
+        <ReasonForm title={word("partners.move", moving)} body={word("partners.effect", moving)} confirm={word("partners.move", moving)} onClose={() => setMoving(undefined)}
           work={async (reason) => {
             await movePartner(partnerId, moving, reason);
             refresh();

@@ -4,7 +4,7 @@ import { formatAmount, formatDate } from "../../locale";
 import { t } from "../../strings";
 import { Button, Chip, DataTable, fieldErrors, Loading, Notice, ProblemBanner, Section, SelectField, TextField, type Tone, useAction, useLoad } from "../common";
 import { actOnPayout, createPayout, getPayout, listPayouts, partnerByCode, type PayoutDetail, type PayoutRow, type PayoutStatus, invoiceUrl, worksheetUrl } from "./api";
-import { Facts, options, Pages, PartnerFilter, ReasonDialog, useRead, word } from "./parts";
+import { Facts, options, Pages, PartnerFilter, ReasonForm, useRead, word } from "./parts";
 
 const TONES: Readonly<Record<PayoutStatus, Tone>> = { draft: "neutral", approved: "warning", paid: "success", reconciled: "success", failed: "danger", reversed: "danger", cancelled: "neutral" };
 const STATUSES: readonly PayoutStatus[] = ["draft", "approved", "paid", "cancelled"];
@@ -110,7 +110,7 @@ export function PayoutPage({ payoutId, userId, isFinance, onRead }: { payoutId: 
         ]} />
       </Section>
       {asking === undefined ? null : (
-        <ReasonDialog title={t(`payouts.${asking}`)} confirm={t(`payouts.${asking}`)} onClose={() => setAsking(undefined)}
+        <ReasonForm title={t(`payouts.${asking}`)} confirm={t(`payouts.${asking}`)} onClose={() => setAsking(undefined)}
           body={t(asking === "cancel" ? "payouts.cancelBody" : "payouts.clearBody")}
           work={async (reason) => {
             await actOnPayout(payoutId, asking, { reason });

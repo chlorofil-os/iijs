@@ -7,7 +7,7 @@ import { useState } from "react";
 import { isProblem } from "../api-client";
 import { formatDate } from "../locale";
 import { t, tf } from "../strings";
-import { Button, Chip, copyText, DataTable, Loading, Modal, Notice, ProblemBanner, Section, TextField, useAction, useLoad } from "../views/common";
+import { Button, Chip, copyText, DataTable, Loading, Notice, Panel, ProblemBanner, Section, TextField, useAction, useLoad } from "../views/common";
 import {
   getMe,
   listPasskeys,
@@ -110,17 +110,17 @@ function Passkeys() {
         />
       ) : null}
       {adding ? (
-        <Modal title={t("auth.security.passkeyAdd")} onClose={() => setAdding(false)}>
+        <Panel title={t("auth.security.passkeyAdd")} onClose={() => setAdding(false)}>
           <PasskeyEnrol
             onDone={() => {
               setAdding(false);
               reload();
             }}
           />
-        </Modal>
+        </Panel>
       ) : null}
       {renaming === undefined ? null : (
-        <Modal title={t("auth.security.rename")} onClose={() => setRenaming(undefined)}>
+        <Panel title={t("auth.security.rename")} onClose={() => setRenaming(undefined)}>
           <TextField label={t("auth.security.deviceName")} value={newName} onChange={setNewName} />
           <ProblemBanner error={action.error} />
           <div className="flex justify-end gap-2">
@@ -129,7 +129,7 @@ function Passkeys() {
               {t("common.save")}
             </Button>
           </div>
-        </Modal>
+        </Panel>
       )}
     </Section>
   );
@@ -164,14 +164,14 @@ function Authenticator({ me, onChanged }: { me: Me; onChanged: () => void }) {
       <p className="text-sm">{enrolled ? t("auth.security.totpOn") : t("auth.security.totpOff")}</p>
       <FactorProblem error={action.error} />
       {enrolling ? (
-        <Modal title={t("auth.security.totpAdd")} onClose={() => setEnrolling(false)}>
+        <Panel title={t("auth.security.totpAdd")} onClose={() => setEnrolling(false)}>
           <TotpEnrol
             onDone={() => {
               setEnrolling(false);
               onChanged();
             }}
           />
-        </Modal>
+        </Panel>
       ) : null}
     </Section>
   );
@@ -203,7 +203,7 @@ function RecoveryCodes({ me }: { me: Me }) {
       </p>
       <ProblemBanner error={action.error} />
       {codes === undefined ? null : (
-        <Modal title={t("auth.security.recoveryNew")} onClose={() => setCodes(undefined)}>
+        <Panel title={t("auth.security.recoveryNew")} onClose={() => setCodes(undefined)}>
           <Notice tone="warning">{t("auth.security.recoveryWarning")}</Notice>
           <ul className="grid grid-cols-2 gap-2 font-mono text-sm">
             {codes.map((code) => (
@@ -219,7 +219,7 @@ function RecoveryCodes({ me }: { me: Me }) {
               {t("auth.security.recoverySaved")}
             </Button>
           </div>
-        </Modal>
+        </Panel>
       )}
     </Section>
   );

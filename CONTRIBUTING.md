@@ -23,12 +23,15 @@ calc-v2 is an insurance premium calculator and partner MIS.
 - **Data split (13):** cards are the working surface (client, vehicle, quote). Regulated data (rate cards, KYC, policies, commission, payouts, TDS/GST) lives in a PostgreSQL domain store (one schema per bounded context). One backend deployable with two surfaces: the ChloroFilOS contract and the domain API at `/api/v1`.
 - **Units (14–19):** doc 14 is the catalogue of atomic units with the dependency graph, events, ports and build order; docs 15–19 hold the HLD and LLD of each unit. A unit imports only lower layers through the public `index.ts` of the unit it uses; no module queries another module's tables.
 - **Quote flow:** client-side preview, then `POST /api/v1/quotes` re-runs the engine on the server, which is authoritative. The client result is a preview only; no on-device figure is ever stored as the quote (ADR-05). Forms are schema-driven from `GET /vehicle-classes/{slug}/schema`.
+- **Everything after sign-in is a ChloroFilOS card** and uses the framework's features only: no page beside the shell, forms open inside their card (`Panel` in `apps/web/src/app/views/common`), and `Modal` is for the step-up prompt alone. A new card type also goes into `apps/api/src/workspace/store/placement.ts`, the server's placement table.
+- **Payouts move no money.** The payment is made in another system and its reference is recorded here (doc 18 COM-05); approval by a second person stays.
 
 ## Editing rules
 
 - Money is `*_amount` `decimal(12,2)`, percentages `*_percent` `decimal(7,3)`; never floats.
 - No secrets or real PII; only anonymised fixtures. `.env` is never committed.
 - Rates, tax parameters and commission logic change through a rate-card or rule version, never a code constant (doc 12 §9).
+- Read a setting (`settings.getSetting`) before a transaction opens, never inside one: it runs in a transaction of its own as the system actor, and a call nested in a transaction of another actor is refused.
 - Mark unconfirmed decisions *(confirm)* and collect them in doc 11.
 - OpenAPI is the API source of truth; doc 06 is the prose source it is generated from.
 - IDs are stable; never renumber. Schemes: `FR-<letter><n>`, `NFR-n`, `OQ-nn` (P0–P2, each with a proposed default), `ADR-nn`, doc 10 `G1–G4`/`D1–D3` (golden vectors), doc 13 `N1–N8`/`C-n`, doc 14 unit ids (`CC-`, `AP-`, `IAM-`, `CAT-`, `TAR-`, `QUO-`, `PRT-`, `POL-`, `COM-`, `RPT-`, `WS-`, `WEB-`, `OPS-`, `CD-`, `DT-` + number), doc 11 §3 `M-n` (migration alignment items). Cross-reference with `[NN]` and `§`.

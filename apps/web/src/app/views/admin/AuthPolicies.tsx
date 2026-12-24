@@ -5,7 +5,7 @@
 // method, idle ≤ absolute); its field errors show inline.
 import { useState } from "react";
 import { t, tf } from "../../strings";
-import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Modal, ProblemBanner, TextField, useAction, useLoad } from "../common";
+import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Panel, ProblemBanner, TextField, useAction, useLoad } from "../common";
 import { listPolicies, type MethodPolicy, patchPolicy, PRIMARY_METHODS, SECOND_METHODS } from "./api";
 import { durationText, methodLabel, roleLabel, secondsOf } from "./format";
 import { useHideOnForbidden } from "./hidden";
@@ -39,7 +39,7 @@ function EditPolicy({ policy, onClose, onDone }: { policy: MethodPolicy; onClose
     if (saved !== undefined) onDone();
   };
   return (
-    <Modal title={tf("admin.policies.editTitle", { subject: isRole ? roleLabel(policy.subject_name) : policy.subject_name })} onClose={onClose}>
+    <Panel title={tf("admin.policies.editTitle", { subject: isRole ? roleLabel(policy.subject_name) : policy.subject_name })} onClose={onClose}>
       {isRole ? (
         <>
           <MethodChecks
@@ -92,7 +92,7 @@ function EditPolicy({ policy, onClose, onDone }: { policy: MethodPolicy; onClose
           {t("common.save")}
         </Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

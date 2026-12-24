@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { formatAmount, formatDate } from "../../locale";
 import { t } from "../../strings";
-import { Button, Chip, type Column, DataTable, fieldErrors, Loading, Modal, ProblemBanner, TextField, type Tone, useAction, useLoad } from "../common";
+import { Button, Chip, type Column, DataTable, fieldErrors, Loading, Panel, ProblemBanner, TextField, type Tone, useAction, useLoad } from "../common";
 import { listRecoverables, type RecoverableRow, settleRecoverable } from "./api";
 import { Pages, PartnerFilter, word } from "./parts";
 
@@ -17,7 +17,7 @@ function Settle({ row, onClose, onDone }: { row: RecoverableRow; onClose: () => 
     if ((await action.run(() => settleRecoverable(row.recoverable_id, { settled_on: on.trim(), reference: reference.trim() }))) !== undefined) onDone();
   };
   return (
-    <Modal title={`${t("owed.settle")}: ${row.partner_code}, ${formatAmount(row.recoverable_amount)}`} onClose={onClose}>
+    <Panel title={`${t("owed.settle")}: ${row.partner_code}, ${formatAmount(row.recoverable_amount)}`} onClose={onClose}>
       <TextField label={t("owed.settledOn")} value={on} onChange={setOn} errors={fieldErrors(action.error, "settled_on")} />
       <TextField label={t("owed.reference")} value={reference} onChange={setReference} errors={fieldErrors(action.error, "reference")} />
       <ProblemBanner error={action.error} />
@@ -25,7 +25,7 @@ function Settle({ row, onClose, onDone }: { row: RecoverableRow; onClose: () => 
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={action.pending || on.trim() === "" || reference.trim() === ""} onClick={() => void save()}>{t("common.save")}</Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 

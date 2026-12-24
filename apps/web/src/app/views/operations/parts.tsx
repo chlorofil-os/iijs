@@ -1,7 +1,7 @@
 /** Pieces the console's screens share: a date field pattern, reasons, pages of a list and the documents of a partner or policy. */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type StringKey, t } from "../../strings";
-import { Button, Chip, DataTable, Loading, Modal, ProblemBanner, Section, SelectField, TextField, type Tone, useAction, useLoad } from "../common";
+import { Button, Chip, DataTable, Loading, Panel, ProblemBanner, Section, SelectField, TextField, type Tone, useAction, useLoad } from "../common";
 import { partnerByCode, decideDocument, type DocumentRow, documentUrl, listDocuments, uploadDocument } from "./api";
 
 /** The words for a code of the server, `prefix.code`. */
@@ -41,7 +41,7 @@ export function useRead<T>(state: { readonly status: string; readonly data?: T }
 }
 
 /** Asks for the reason that goes to the audit log, then runs `work`. */
-export function ReasonDialog({ title, body, confirm, onClose, work, children, ready = true }: {
+export function ReasonForm({ title, body, confirm, onClose, work, children, ready = true }: {
   title: string;
   body?: string;
   confirm: string;
@@ -60,7 +60,7 @@ export function ReasonDialog({ title, body, confirm, onClose, work, children, re
     if (done === true) onClose();
   };
   return (
-    <Modal title={title} onClose={onClose}>
+    <Panel title={title} onClose={onClose}>
       {body === undefined ? null : <p className="text-sm text-muted-foreground">{body}</p>}
       {children}
       <TextField label={t("console.reason")} value={reason} onChange={setReason} />
@@ -69,7 +69,7 @@ export function ReasonDialog({ title, body, confirm, onClose, work, children, re
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!ready || reason.trim() === "" || action.pending} onClick={() => void run()}>{confirm}</Button>
       </div>
-    </Modal>
+    </Panel>
   );
 }
 
@@ -140,7 +140,7 @@ export function DocumentsSection({ base, types, canUpload, canDecide, onChange }
         </div>
       ) : null}
       {rejecting === undefined ? null : (
-        <ReasonDialog title={t("docs.rejectTitle")} confirm={t("docs.reject")} onClose={() => setRejecting(undefined)}
+        <ReasonForm title={t("docs.rejectTitle")} confirm={t("docs.reject")} onClose={() => setRejecting(undefined)}
           work={async (reason) => {
             await decideDocument(base, rejecting, { status: "rejected", reason });
             reload();

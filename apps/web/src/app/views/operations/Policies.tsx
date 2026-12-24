@@ -4,7 +4,7 @@ import { formatAmount, formatDate } from "../../locale";
 import { t, tf } from "../../strings";
 import { Button, Chip, DataTable, fieldErrors, Loading, Notice, ProblemBanner, rowsOf, Section, SelectField, TextField, useAction, useLoad } from "../common";
 import { bookPolicy, cancelPolicy, draftFromQuote, getPolicy, getRenewal, type InsurerRow, listInsurers, listPartners, listPolicies, type PolicyDetail, type PolicyDraft, type PolicyRow } from "./api";
-import { DocumentsSection, Facts, options, Pages, ReasonDialog, useRead, word } from "./parts";
+import { DocumentsSection, Facts, options, Pages, ReasonForm, useRead, word } from "./parts";
 
 const LINES = ["motor", "health", "non_motor"] as const;
 const COVERS = ["comprehensive", "liability_only", "own_damage_only"] as const;
@@ -187,13 +187,13 @@ export function PolicyPage({ policyId, canEdit, canUpload, onRead }: { policyId:
       </Section>
       <DocumentsSection base={`/policies/${encodeURIComponent(policyId)}`} types={policy.motor === null ? ["current_policy", "prior_policy"] : ["current_policy", "prior_policy", "rc", "vehicle_photo"]} canUpload={canUpload} canDecide={false} />
       {cancelling ? (
-        <ReasonDialog title={t("policies.cancelTitle")} body={t("policies.cancelBody")} confirm={t("policies.cancel")} ready={/^\d{4}-\d{2}-\d{2}$/.test(on)} onClose={() => setCancelling(false)}
+        <ReasonForm title={t("policies.cancelTitle")} body={t("policies.cancelBody")} confirm={t("policies.cancel")} ready={/^\d{4}-\d{2}-\d{2}$/.test(on)} onClose={() => setCancelling(false)}
           work={async (reason) => {
             await cancelPolicy(policyId, on, reason);
             reload();
           }}>
           <TextField label={t("policies.cancelOn")} value={on} onChange={setOn} />
-        </ReasonDialog>
+        </ReasonForm>
       ) : null}
     </div>
   );

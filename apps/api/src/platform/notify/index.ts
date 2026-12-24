@@ -28,6 +28,7 @@ import type { Settings } from "../settings/index.js";
 import { consoleEmailProvider, consoleOtpProvider } from "./providers/console.js";
 import { sesEmailProvider, smtpEmailProvider } from "./providers/email.js";
 import { msg91SmsProvider, msg91WhatsAppProvider } from "./providers/msg91.js";
+import { checkSmsLinks } from "./links.js";
 import { isEmailTemplateKind, renderEmail } from "./templates/index.js";
 import type { EmailTemplateKind } from "./templates/index.js";
 import { NotifyError, checkE164, checkEmail, maskTarget } from "./types.js";
@@ -144,7 +145,7 @@ export function createNotify(deps: NotifyDeps): Notify {
     // One transport per (driver, sender), rebuilt when the sender setting changes.
     const key = `${email.driver}\u0000${sender}`;
     if (cachedEmail?.key !== key) {
-      const provider = email.driver === "smtp" ? smtpEmailProvider(email.url, sender) : sesEmailProvider(email.region, sender, SEND_TIMEOUT_MS);
+      const provider = email.driver === "smtp" ? smtpEmailProvider(email.url, sender, SEND_TIMEOUT_MS) : sesEmailProvider(email.region, sender, SEND_TIMEOUT_MS);
       cachedEmail = { key, provider };
     }
     return cachedEmail.provider;
@@ -228,6 +229,8 @@ export function createNotify(deps: NotifyDeps): Notify {
       if (templateId === undefined && selection.provider !== "console") {
         throw new NotifyError("template_missing", `setting template ${smsTemplateOf(message.kind)} is not set`);
       }
+      // Behaviour 2: checked again here, as the job may predate a change of the public origin.
+      checkSmsLinks(vars, config.http.publicOrigin);
       await smsProvider(selection.provider).sendSms(contact.mobileE164, templateId ?? smsTemplateOf(message.kind), await withSiteName(vars));
     }
     ctx.logger.info("notification sent", { kind: message.kind, channel });
@@ -243,6 +246,8 @@ export function createNotify(deps: NotifyDeps): Notify {
   });
 
   async function notify(trx: Db | null, message: NotifyMessage): Promise<void> {
+    // Behaviour 2: an SMS link off the whitelisted domain is refused before it is queued.
+    if (message.channel === "sms") checkSmsLinks(message.vars ?? {}, config.http.publicOrigin);
     await jobs.enqueue(trx, deliverQueue, message);
   }
 

@@ -15,10 +15,11 @@ import { taxProfileRoutes } from "../partners/tax-profiles/index.js";
 import type { Route } from "../platform/http/index.js";
 import { cutAndPayConfig, invoicePrefix, supplierGstin, supplierIsReverseCharge, supplierLegalName, supplierSacCode, supplierStateCode } from "../platform/settings/index.js";
 import type { Booking } from "../policies/booking/index.js";
+import { notificationLookups, registerEventNotifications } from "./notifications.js";
 import type { PlatformUnits } from "./platform.js";
 
 /** Constructs the units and subscribes them to the policy events. Called in both process roles, before `jobs.start()`. */
-export function buildCommission({ db, documents, events, jobs, pdf, settings }: PlatformUnits, partners: Partners, kyc: Kyc, users: Users, booking: Booking): { routes: Route[]; exporter: DataExporter } {
+export function buildCommission({ db, documents, events, jobs, notify, pdf, settings }: PlatformUnits, partners: Partners, kyc: Kyc, users: Users, booking: Booking): { routes: Route[]; exporter: DataExporter } {
   const company = async (): Promise<CompanyTax> => ({ stateCode: await settings.getSetting(supplierStateCode), isReverseCharge: await settings.getSetting(supplierIsReverseCharge),
     recovery: (await settings.getSetting(cutAndPayConfig)).offset_mode === "manual" ? "receivable" : "offset" });
   const rules = createRules({ partners, events, authorityHolds: async (trx, partnerId) => (await kyc.kycGates(trx, partnerId)).authority_to_solicit });
@@ -34,5 +35,7 @@ export function buildCommission({ db, documents, events, jobs, pdf, settings }: 
     return (row) => ({ partner_code: codes.get(row.partner_id) ?? "", insurer_policy_number: row.policy_id === null ? null : (numbers.get(row.policy_id) ?? null) });
   };
   subscribeCommission({ events, jobs, entries, booking, company });
+  // AP-13: the doc 14 §5 events it handles, once every unit the messages read from is built.
+  registerEventNotifications(notify, notificationLookups({ partners, booking, entries, payouts, users }));
   return { exporter: statements.exporter, routes: [...taxRateRoutes(db), ...taxProfileRoutes({ db, partners, sectionExists }), ...ruleRoutes({ db, rules, booking, partners }), ...entryRoutes({ db, entries, company, describe }), ...payoutRoutes({ db, payouts, partners, company: companyDetails, worksheet: { columns: statements.worksheetColumns, rows: statements.worksheet } }), ...statements.routes] };
 }

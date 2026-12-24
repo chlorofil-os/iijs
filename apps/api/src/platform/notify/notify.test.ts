@@ -40,6 +40,7 @@ const AUTH_KEY = "fixture-msg91-key-5521";
 const SMTP_PASSWORD = "fixture-smtp-pw-88";
 const USER_ID = "5d1c2b3a-0f9e-4d8c-b7a6-123456789012";
 const PARTNER_ID = "7a1c2b3a-0f9e-4d8c-b7a6-123456789012";
+const ORIGIN = "https://calc.example.in";
 
 // ---- fake HTTP (MSG91)
 
@@ -131,6 +132,7 @@ type Env = Config["env"];
 function config(otp: "console" | "msg91", email: "console" | "smtp", env: Env = "staging"): Config {
   return {
     env,
+    http: { publicOrigin: ORIGIN },
     notify: {
       otp: otp === "console" ? { driver: "console" } : { driver: "msg91", authKey: new Secret(AUTH_KEY), dltEntityId: "1101000000000000001", wabaId: "100000000000001" },
       email: email === "console" ? { driver: "console" } : { driver: "smtp", url: new Secret(`smtps://mailer:${SMTP_PASSWORD}@mail.example.in:465`) },
@@ -393,6 +395,26 @@ describe("notify", () => {
     await queues.get("notify.deliver")?.handler({ ...message, channel: "sms" }, jobContext());
     expect(calls.map((call) => call.body.template_id)).toEqual(["65f0c0ffee0000000000pb01"]);
     expect(logText()).not.toContain(NATIONAL);
+  });
+
+  it("refuses an SMS whose link is off the public origin before it is queued; an app link and an email link pass", async () => {
+    const notify = build(config("msg91", "smtp"));
+    await expect(notify.notify(TRX, { ...message, channel: "sms", vars: { url: "https://evil.example.com/s/1" } })).rejects.toMatchObject({
+      kind: "link_not_allowed",
+    });
+    expect(enqueued).toHaveLength(0);
+    await notify.notify(TRX, { ...message, channel: "sms", vars: { policy_reference: `${ORIGIN}/policies/1` } });
+    await notify.notify(TRX, { ...message, vars: { policy_reference: "https://evil.example.com/s/1" } });
+    expect(enqueued).toHaveLength(2);
+  });
+
+  it("refuses again in the worker an SMS job whose link is off the public origin, and sends nothing", async () => {
+    const notify = build(config("msg91", "smtp"));
+    notify.registerContactResolver(async () => ({ mobileE164: MOBILE }));
+    await expect(queues.get("notify.deliver")?.handler({ ...message, channel: "sms", vars: { policy_reference: "https://evil.example.com/s/1" } }, jobContext())).rejects.toMatchObject({
+      kind: "link_not_allowed",
+    });
+    expect(calls).toHaveLength(0);
   });
 
   it("throws on a provider failure, so the job is retried and dead-lettered", async () => {

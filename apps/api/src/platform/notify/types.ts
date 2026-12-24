@@ -38,6 +38,7 @@ export type NotifyErrorKind =
   | "template_missing"
   | "email_otp_disabled"
   | "channel_unsupported"
+  | "link_not_allowed"
   | "provider_failed";
 
 /**

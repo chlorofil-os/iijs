@@ -65,7 +65,8 @@ export function msg91SmsProvider(credentials: Msg91Credentials, timeoutMs: numbe
   return {
     async sendSms(toE164, templateId, vars) {
       // The flow template carries the DLT template id and the registered header; any URL in it is
-      // a tagged variable on a whitelisted domain (behaviour 2). The variables are sent as-is.
+      // a tagged variable on a whitelisted domain (behaviour 2): `notify` and `deliver` refuse a
+      // link off the whitelist (`links.ts`) before this call, and the variables go as they are.
       // The DLT entity id is registered with the flow template on the MSG91 side, so it is not
       // part of the request. (confirm)
       return post(

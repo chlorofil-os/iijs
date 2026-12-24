@@ -1,0 +1,107 @@
+/**
+ * AP-00 wiring: the domain events of doc 14 §5 that AP-13 handles, turned into notifications. AP-13 only delivers; the
+ * recipient and the facts of each message are read here through the public interfaces of the units that own them
+ * (PRT-01, POL-02, COM-04, COM-05, IAM-01), never from their tables. Called once, before `jobs.start()`.
+ *
+ * Rows of doc 14 §5 with AP-13 as a handler (the (confirm) points are collected in doc 11 OQ-73):
+ *  - `PartnerCreated` (send the invite): PRT-01 sends the invite itself through IAM-05 when the partner is created, so
+ *    no second message is sent here. (confirm)
+ *  - `PartnerKycVerified`: the partner, once every KYC gate is met (the event also fires when a gate is lost). (confirm)
+ *  - `PartnerStatusChanged`: the partner, on every change of status. (confirm)
+ *  - `PolicyBooked`: the partner of the policy.
+ *  - `CommissionComputed`: the `no_rule` alert to every active finance user.
+ *  - `PayoutPaid`: the partner of the batch.
+ *  - `PayoutReversed`: not in the AP-16 catalogue and published by no unit (COM-05 never sets `reversed`), so nothing is
+ *    registered for it. (confirm)
+ */
+import type { Booking } from "../policies/booking/index.js";
+import type { Entries } from "../commission/entries/index.js";
+import type { Payouts } from "../commission/payouts/index.js";
+import type { Users } from "../iam/users/index.js";
+import type { Partners } from "../partners/partners/index.js";
+import type { Db } from "../platform/db/index.js";
+import type { DomainEventName } from "../platform/events/index.js";
+import type { Notify, NotifyMessage } from "../platform/notify/index.js";
+
+/** What the messages need, read in the worker as `system`. */
+export interface NotificationLookups {
+  /** The user id of a partner's login. */
+  partnerUser(trx: Db, partnerId: string): Promise<string>;
+  /** The insurer's policy number of a policy, if known. */
+  policyNumber(trx: Db, policyId: string): Promise<string | undefined>;
+  /** The reference and the paid amount of a payout batch, decimal string. */
+  payout(trx: Db, batchId: string): Promise<{ reference: string; amount: string }>;
+  /** The policy of a commission entry, null for an adjustment. */
+  entryPolicy(trx: Db, entryId: string): Promise<string | null>;
+  /** The user ids of the active finance users. */
+  financeUsers(trx: Db): Promise<string[]>;
+}
+
+/** The events registered by `registerEventNotifications`. */
+export const NOTIFIED_EVENTS = ["PartnerKycVerified", "PartnerStatusChanged", "PolicyBooked", "CommissionComputed", "PayoutPaid"] as const satisfies readonly DomainEventName[];
+
+const PAGE = 100;
+
+/** The lookups over the units' public interfaces. */
+export function notificationLookups(units: { partners: Partners; booking: Booking; entries: Entries; payouts: Payouts; users: Users }): NotificationLookups {
+  const { partners, booking, entries, payouts, users } = units;
+  return {
+    partnerUser: async (trx, partnerId) => (await partners.getPartner(trx, partnerId)).userId,
+    policyNumber: async (trx, policyId) => (await booking.numbersOf(trx, [policyId])).get(policyId),
+    async payout(trx, batchId) {
+      const batch = await payouts.getBatch(trx, batchId);
+      // A batch has no reference of its own: the invoice number from approval, else the batch id. (confirm)
+      return { reference: batch.invoice_number ?? batch.batch_id, amount: String(batch.paid_amount ?? batch.total_payable_amount) };
+    },
+    entryPolicy: async (trx, entryId) => (await entries.getEntry(trx, entryId)).policy_id,
+    async financeUsers(trx) {
+      const ids: string[] = [];
+      let after: string | undefined;
+      for (;;) {
+        const page = await users.listUsers(trx, { role: "finance", status: "active", limit: PAGE, ...(after === undefined ? {} : { after }) });
+        ids.push(...page.map((user) => user.userId));
+        if (page.length < PAGE) return ids;
+        after = page[page.length - 1]?.userId;
+      }
+    },
+  };
+}
+
+export function registerEventNotifications(notify: Pick<Notify, "onEvent">, lookups: NotificationLookups): void {
+  notify.onEvent("PartnerKycVerified", (event, ctx) =>
+    ctx.withTransaction<NotifyMessage[]>(async (trx) => {
+      if (!Object.values(event.gates).every(Boolean)) return [];
+      return [{ userId: await lookups.partnerUser(trx, event.partnerId), kind: "partner_kyc_verified" }];
+    }),
+  );
+
+  notify.onEvent("PartnerStatusChanged", (event, ctx) =>
+    ctx.withTransaction<NotifyMessage[]>(async (trx) => [{ userId: await lookups.partnerUser(trx, event.partnerId), kind: "partner_status_changed", vars: { status: event.to } }]),
+  );
+
+  notify.onEvent("PolicyBooked", (event, ctx) =>
+    ctx.withTransaction<NotifyMessage[]>(async (trx) => [
+      {
+        userId: await lookups.partnerUser(trx, event.partnerId),
+        kind: "policy_booked",
+        vars: { policy_reference: (await lookups.policyNumber(trx, event.policyId)) ?? event.policyId },
+      },
+    ]),
+  );
+
+  notify.onEvent("CommissionComputed", (event, ctx) =>
+    ctx.withTransaction<NotifyMessage[]>(async (trx) => {
+      if (event.kind !== "no_rule") return [];
+      const policyId = await lookups.entryPolicy(trx, event.entryId);
+      const reference = policyId === null ? event.entryId : ((await lookups.policyNumber(trx, policyId)) ?? policyId);
+      return (await lookups.financeUsers(trx)).map((userId): NotifyMessage => ({ userId, kind: "commission_no_rule", vars: { policy_reference: reference } }));
+    }),
+  );
+
+  notify.onEvent("PayoutPaid", (event, ctx) =>
+    ctx.withTransaction<NotifyMessage[]>(async (trx) => {
+      const { reference, amount } = await lookups.payout(trx, event.batchId);
+      return [{ userId: await lookups.partnerUser(trx, event.partnerId), kind: "payout_paid", vars: { batch_reference: reference, amount } }];
+    }),
+  );
+}

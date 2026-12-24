@@ -42,6 +42,7 @@ const SERVED_BY: Readonly<Record<string, string>> = {
   "POST /tariff/insurer-overrides": "tariff/card-lifecycle",
   "POST /tariff/insurer-overrides/:id/validate": "tariff/card-lifecycle",
   "POST /tariff/insurer-overrides/:id/publish": "tariff/card-lifecycle",
+  "PUT /tariff/insurer-overrides/:id/rows": "tariff/insurer-overrides",
   // wiring/routes.ts adapts the AP-11 route object; AP-11 writes the row.
   "PATCH /settings": "platform/settings",
 };

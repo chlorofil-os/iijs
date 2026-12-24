@@ -76,3 +76,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (issues.length > 0 || parsed.config === undefined) throw new ConfigError(issues);
   return deepFreeze(parsed.config);
 }
+
+// The deploy profile examples as test input (OPS-07): the composition-root test boots each one.
+export { PROFILES, profileEnv, type Profile } from "./profiles.fixture.js";

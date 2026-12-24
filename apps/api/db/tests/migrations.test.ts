@@ -40,6 +40,12 @@ const OWNED_SCHEMAS = [...CONTEXT_SCHEMAS, "workspace"];
 const ROLES = ["calc_migrator", "calc_app", "calc_readonly", "calc_definer"] as const;
 /** The ledger itself is the runner's, outside RLS (migration 0010 excludes it). */
 const LEDGER = "platform.schema_migrations";
+/**
+ * The dedicated-business placement (migration 0023, TEN-01): one row, no user data. It is read
+ * before any actor is set, by calc_app and by calc_readonly, to bind the transaction to the
+ * business (src/platform/db/transaction.ts), so it stays outside RLS like the ledger.
+ */
+const PLACEMENT = "iam.business_placement";
 const INSUFFICIENT_PRIVILEGE = "42501";
 
 // ---------------------------------------------------------------- database plumbing
@@ -341,9 +347,9 @@ describe("RLS (doc 05 §11.3)", () => {
     const { rows } = await db.query<{ table_name: string; enabled: boolean; forced: boolean }>(
       `select format('%I.%I', n.nspname, c.relname) as table_name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced
          from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = any($1) and c.relkind in ('r', 'p') and format('%I.%I', n.nspname, c.relname) <> $2
+        where n.nspname = any($1) and c.relkind in ('r', 'p') and format('%I.%I', n.nspname, c.relname) <> all($2)
         order by 1`,
-      [OWNED_SCHEMAS, LEDGER],
+      [OWNED_SCHEMAS, [LEDGER, PLACEMENT]],
     );
     expect(rows.length).toBeGreaterThanOrEqual(45);
     expect(rows.filter((r) => !r.enabled || !r.forced).map((r) => r.table_name)).toEqual([]);
@@ -360,7 +366,7 @@ describe("RLS (doc 05 §11.3)", () => {
   it("every setting-keyed policy applies to calc_app and calc_migrator only, never PUBLIC, calc_readonly or calc_definer", async () => {
     const { rows } = await db.query<{ policy: string; roles: string[] }>(
       `select format('%I.%I.%I', n.nspname, c.relname, p.polname) as policy,
-              array(select case when r = 0 then 'PUBLIC' else pg_get_userbyid(r) end from unnest(p.polroles) r order by 1) as roles
+              array(select case when r = 0 then 'PUBLIC' else pg_get_userbyid(r) end from unnest(p.polroles) r order by 1)::text[] as roles
          from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = any($1)
           and concat_ws(' ', pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid))
@@ -411,8 +417,9 @@ describe("RLS (doc 05 §11.3)", () => {
   it("an unset actor sees no row of any table calc_app may read", async () => {
     const { rows: tables } = await db.query<{ table_name: string }>(
       `select format('%I.%I', n.nspname, c.relname) as table_name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = any($1) and c.relkind in ('r', 'p') and has_table_privilege('calc_app', c.oid, 'SELECT') order by 1`,
-      [OWNED_SCHEMAS],
+        where n.nspname = any($1) and c.relkind in ('r', 'p') and has_table_privilege('calc_app', c.oid, 'SELECT')
+          and format('%I.%I', n.nspname, c.relname) <> $2 order by 1`,
+      [OWNED_SCHEMAS, PLACEMENT],
     );
     expect(tables.length).toBeGreaterThan(0);
     await inRolledBackTransaction(async (as) => {
@@ -493,7 +500,7 @@ describe("SECURITY DEFINER functions (doc 05 §11.4)", () => {
               p.proacl is null as default_acl,
               (select array_agg(g order by g) from (
                  select distinct case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as g
-                   from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner) s) as executors
+                   from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner) s)::text[] as executors
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where p.prosecdef and n.nspname = any($1) order by 1`,
       [OWNED_SCHEMAS],
@@ -556,7 +563,7 @@ describe("calc_readonly cannot widen its view (doc 05 §11.2)", () => {
       `select format('%I.%I', n.nspname, c.relname) as table_name from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname in ('iam', 'platform') and c.relkind in ('r', 'p', 'v', 'm')`,
     );
-    const denied = [...DENIED, ...iamTables.map((r) => r.table_name).filter((t) => t !== "iam.method_policies")];
+    const denied = [...DENIED, ...iamTables.map((r) => r.table_name).filter((t) => t !== "iam.method_policies" && t !== PLACEMENT)];
     expect(denied).toEqual(expect.arrayContaining(["iam.users", "iam.user_roles", "iam.consents", "platform.documents", "platform.audit_log", "platform.settings", "platform.number_sequences"]));
     const { rows } = await db.query<{ table_name: string }>(
       `select t as table_name from unnest($1::text[]) t
@@ -640,6 +647,8 @@ describe("owner-scoped uniques (doc 05 §11.4)", () => {
     "iam.sessions: token_hash",
     "iam.refresh_tokens: token_hash",
     "iam.refresh_tokens: parent_refresh_token_id",
+    "iam.refresh_tokens: token_family_id",
+    "quotes.share_links: token_hash",
     "partners.partners: partner_code",
     "commission.items: entry_id",
     "commission.entries: reversed_entry_id",

@@ -143,7 +143,7 @@ export function createBooking({ partners, events }: { partners: Partners; events
       if (error instanceof DbConstraintError && error.constraintName === "uq_policies_partner_id_insurer_id_insurer_policy_number") {
         throw problem("duplicate_policy_number", { status: 409, detail: "This partner has already booked this policy number." });
       }
-      if (error instanceof DbConstraintError && error.constraintName === "uq_policies_renewal_of_policy_id") throw problem("already_renewed", { status: 409, detail: "This policy has been renewed already." });
+      if (error instanceof DbConstraintError && error.constraintName === "uq_policies_partner_id_renewal_of_policy_id") throw problem("already_renewed", { status: 409, detail: "This policy has been renewed already." });
       throw error;
     }
   }

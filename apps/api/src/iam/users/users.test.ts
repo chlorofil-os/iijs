@@ -312,7 +312,7 @@ describe("the authentication actor cannot grant roles (behaviour 4)", () => {
         .where("entity_type", "=", "user").where("entity_id", "=", user.userId).where("action_name", "=", "user_roles_changed").execute(),
     );
     expect(audited).toHaveLength(1);
-    expect(JSON.parse(audited[0]?.changes ?? "{}")).toMatchObject({ roles: { before: ["agent"], after: ["agent", "partner"] } });
+    expect(JSON.parse(audited[0]?.changes ?? "{}")).toMatchObject({ roles: { old: ["agent"], new: ["agent", "partner"] } });
   });
 
   it.each([

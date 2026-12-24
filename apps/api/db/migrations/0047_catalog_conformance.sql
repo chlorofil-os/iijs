@@ -35,3 +35,11 @@ drop index policies.uq_policies_renewal_of_policy_id;
 create unique index uq_policies_partner_id_renewal_of_policy_id on policies.policies (partner_id, renewal_of_policy_id)
   where renewal_of_policy_id is not null and status = 'booked';
 comment on index policies.uq_policies_partner_id_renewal_of_policy_id is 'A policy is renewed by one booked policy; a cancelled renewal frees it.';
+
+-- §11.4: every SECURITY DEFINER function is owned by calc_definer. lock_business_placement (0023) takes a
+-- FOR SHARE lock, which needs UPDATE on a column besides SELECT; the table is outside RLS (§11.2), so no policy.
+grant usage on schema iam to calc_definer;
+grant select (singleton, tenant_id, epoch, is_active), update (is_active) on iam.business_placement to calc_definer;
+grant create on schema iam to calc_definer;
+alter function iam.lock_business_placement() owner to calc_definer;
+revoke create on schema iam from calc_definer;

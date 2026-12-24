@@ -25,6 +25,22 @@ git pull && deploy/deploy.sh /etc/calc-v2
 
 It builds the commit (never uncommitted changes), migrates, starts the new version and checks it through the edge. If the new version does not become healthy the previous one is started again and the script fails. Migrations only go forward: the previous version must be able to run on the new schema. `deploy.sh /etc/calc-v2 <commit>` returns to an earlier commit.
 
+## Watching it
+
+```sh
+*/5 * * * *  /path/to/calc-v2/deploy/watch.sh /etc/calc-v2 || true     # cron mails what it prints
+```
+
+`watch.sh` prints one line per problem and exits 1: the app or a container down, no good backup for 26 hours, a disk over 80 %, a job that failed for good in the last day, a certificate about to end. It prints nothing when all is well.
+
+## A new encryption key
+
+```sh
+deploy/rotate-key.sh /etc/calc-v2
+```
+
+It adds a version to `kek.json`, makes it the active one and restarts the app; when the app does not come up, the former key is active again. Do it once a year and when someone who knew the key leaves. Older versions stay in the file, because what they protect is not written again. Copy `kek.json` to its safe place afterwards.
+
 ## Backups
 
 Run every night, for example from a systemd timer or cron, and alert on a non-zero exit:

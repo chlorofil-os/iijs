@@ -62,7 +62,7 @@ Built: the PDF job names the quote only and prints the insured block; `pdf_faile
 
 ## Deployment, partners, policies, commission and payouts
 
-Built: OPS-05 and OPS-06 (`deploy/README.md`), PRT-01 to PRT-03, POL-01, POL-02, COM-01 to COM-06, POL-03, POL-05, RPT-01, and the operation cards (WEB-08, doc 19). Modules `partners`, `policies`, `commissions`, `payouts`, `renewals` and `reporting` are installed and off until an administrator switches them on.
+Built: OPS-05 and OPS-06 (`deploy/README.md`), with `deploy/watch.sh` (OPS-09: uptime, backup age, disks, failed jobs, certificates) and `deploy/rotate-key.sh` (OPS-10: a new key version, put back when the app does not come up), PRT-01 to PRT-03, POL-01, POL-02, COM-01 to COM-06, POL-03, POL-05, RPT-01, and the operation cards (WEB-08, doc 19). Modules `partners`, `policies`, `commissions`, `payouts`, `renewals` and `reporting` are installed and off until an administrator switches them on.
 
 Decisions taken where the specs were silent or disagreed, all to confirm:
 

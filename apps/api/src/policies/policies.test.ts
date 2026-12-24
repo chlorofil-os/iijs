@@ -411,7 +411,10 @@ describe("renewal reminders", () => {
 describe("the renewal list", () => {
   interface Renewal { policy_id: string; state: string; days_left: number; lost_reason: string | null; renewed_by_policy_number: string | null; partner_code: string }
   const day = (days: number) => new Date(Date.now() + 5.5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
-  const plate = () => `OD02ZZ${String(randomInt(1000, 10_000))}`;
+  // Three letters and four digits, about 158 million plates: the dev database keeps the rows of earlier runs, and a plate
+  // drawn twice would read as a renewal by vehicle. Never the two-letter fixture plate of `motor()`.
+  const letter = () => String.fromCharCode(65 + randomInt(26));
+  const plate = () => `OD02${letter()}${letter()}${letter()}${String(randomInt(1000, 10_000))}`;
   const ending = (partnerId: string, days: number, registration = plate(), extra: object = {}) =>
     book(ops, policy(partnerId, { policy_start_on: day(days - 364), policy_end_on: day(days), motor: motor({ vehicle_registration_number: registration }), ...extra }));
   const list = async (as: string, query = "") => (await call(as, "GET", `/renewals?page[size]=100${query}`)).json<{ data: Renewal[]; meta: { next: string | null } }>();

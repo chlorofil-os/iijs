@@ -323,20 +323,33 @@ export function indexKey(i: number): string {
  * become tombstones. Node meta stamps are not taken over: the server stamps every write.
  * (confirm: the contract lets a document node carry its own stamps; this server has no identities
  * and keeps its own times.)
+ * The type rules (placement.ts) apply as on a push: a card that is new, changed in type or under
+ * another parent must be of a known type (400 validation-failed) and fit its new parent (409
+ * type-not-accepted); in the trash, at any depth, the parent is not checked. A card that stays
+ * where it is keeps its place. Capability flags are not checked here. (confirm, OQ-66)
  */
 export async function replaceTree(tx: WorkspaceTx, tree: Record<string, unknown>): Promise<void> {
   const existing = new Map((await tx.listCards()).map((card) => [card.id, card]));
   const kept = new Set<string>();
-  const walk = async (node: Record<string, unknown>, parentId: string | null, index: number): Promise<void> => {
+  interface Parent { id: string; type: string; binned: boolean }
+  const walk = async (node: Record<string, unknown>, parent: Parent | null, index: number, pointer: string): Promise<void> => {
     const id = node["id"] as string;
+    const type = node["type"] as string;
+    const parentId = parent?.id ?? null;
     kept.add(id);
     const content = contentOf(node, parentId, parentId === null ? ROOT_ORDER_KEY : indexKey(index));
     const prior = existing.get(id);
+    if (prior === undefined || prior.type !== type) checkKnownType(type, `${pointer}/type`);
+    const arrives = prior === undefined || prior.type !== type || prior.parentId !== parentId;
+    if (parent !== null && !parent.binned && arrives) checkTypePlacement(parent, type, id);
     if (prior === undefined || !sameContent(prior, content)) await tx.writeCard(id, content);
     const children = node["children"] as Record<string, unknown>[];
-    for (let i = 0; i < children.length; i++) await walk(children[i] as Record<string, unknown>, id, i);
+    const binned = (parent?.binned ?? false) || type === "trash";
+    for (let i = 0; i < children.length; i++) {
+      await walk(children[i] as Record<string, unknown>, { id, type, binned }, i, `${pointer}/children/${String(i)}`);
+    }
   };
-  await walk(tree, null, 0);
+  await walk(tree, null, 0, "/tree");
   for (const id of existing.keys()) if (!kept.has(id)) await tx.tombstoneCard(id);
 }
 
@@ -403,7 +416,7 @@ export function checkKnownType(type: string, pointer = "/type"): void {
  * The type rule of a card of `type` arriving under `parent` (placement.ts): 409
  * type-not-accepted when the parent's type does not take it or its type does not allow the parent.
  */
-export function checkTypePlacement(parent: CardRow, type: string, cardId: string): void {
+export function checkTypePlacement(parent: Pick<CardRow, "type">, type: string, cardId: string): void {
   const problem = typePlacementProblem(parent.type, type);
   if (problem !== null) throw new TreeProblem(409, "type-not-accepted", problem.title, { detail: problem.detail, cardId });
 }

@@ -42,6 +42,7 @@ function listChildren(tx: Tx, ws: string, parentId: string | null): Promise<Card
   4. A permanent delete leaves a tombstone so that sync (WS-02) can tell other devices.
   5. Access is by grant: owner or a WS-04 grant; a partner's grant never covers a board workspace (doc 13 §3).
   6. Limits declared in `/capabilities` (card budget, persisted size) come from the framework contract *(per framework contract)*; doc 13 §3 names a 2,000-card budget and a 4 MB warning on the client side.
+  7. *Built (2026-12-24):* card types follow the server's placement table (`workspace/store/placement.ts`, OQ-66) on every write route: a card that L1 create or move, an L2 push or `PUT …/document` adds, moves or changes in type must be of a known type (`400 validation-failed`) and fit its parent (`409 type-not-accepted`). The trash and what is in it are outside the type rules; a card that stays where it is keeps its place.
 - **Errors:** RFC 9457 problems; unknown workspace or no grant gives the same `404`; a stale `rev` is a conflict *(status per framework contract)*.
 - **Tests:** ordering by `(orderKey,id)` with non-ASCII keys; `rev` strictly increases; tombstone written on delete; grant scoping per actor; the framework's fake server stays the reference double for behaviour.
 

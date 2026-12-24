@@ -1,6 +1,7 @@
 // WS-01 store: the type placement rules of calc-v2's card types (placement.ts), as the L1 card
-// routes apply them (contract createCard and moveCard: 409 type-not-accepted; an unknown type is
-// 400 validation-failed). Run against the in-memory repository; no database.
+// routes and the L0 document write apply them (contract createCard, moveCard and putDocument: 409
+// type-not-accepted; an unknown type is 400 validation-failed). Run against the in-memory
+// repository; no database.
 import { describe, expect, it } from "vitest";
 import type { HandlerRequest, HandlerResponse } from "../http.js";
 import { createInMemoryWorkspaceRepository, createStoreHandlers } from "./index.js";
@@ -40,7 +41,11 @@ async function setup(root: Record<string, unknown> = BOOK) {
     const got = await store.getCard(request({ params: { ws: WS, id }, query: { depth: "0" } }));
     return store.moveCard(request({ params: { ws: WS, id }, headers: { "if-match": got.headers["etag"] ?? "" }, body: { newParentId, orderKey: "W" } }));
   };
-  return { store, create, move };
+  /** PUT …/document of the root with these children, over whatever is stored. */
+  const put = (children: object[]) => store.putDocument(request({ headers: { "if-match": "*" }, body: { tree: { ...root, children } } }));
+  /** The ids of the stored root's children, in order. */
+  const stored = async () => (((await store.getDocument(request({}))).body as { tree: { children: { id: string }[] } }).tree.children.map((card) => card.id));
+  return { repository, store, create, move, put, stored };
 }
 
 describe("the placement table", () => {
@@ -114,6 +119,45 @@ describe("createCard", () => {
     expect((await container.create("note")).status).toBe(201);
     // `client` names its parents: a container is not one of them.
     expectProblem(await container.create("client"), 409, "urn:chlorofil:problem:type-not-accepted");
+  });
+});
+
+describe("putDocument", () => {
+  /** A document node of `type` with these children. */
+  const node = (type: string, children: object[] = [], id = cardId()) => ({ id, title: type, autoTitle: false, type, data: {}, children });
+
+  it("is 409 type-not-accepted for a card it adds or moves under a parent that does not take it, and then keeps the tree as it was", async () => {
+    const { put, stored } = await setup();
+    const vehicle = node("vehicle");
+    const client = node("client", [vehicle]);
+    const binned = node("vehicle");
+    const trash = node("trash", [binned, node("note", [node("quote")])]);
+    // The trash and what is in it are outside the type rules.
+    expect((await put([client, trash])).status).toBe(200);
+
+    const moved = expectProblem(await put([{ ...client, children: [] }, vehicle, trash]), 409, "urn:chlorofil:problem:type-not-accepted");
+    expect(moved).toMatchObject({ detail: "book does not accept vehicle", cardId: vehicle.id });
+    const quote = node("quote");
+    const added = expectProblem(await put([client, node("note", [quote]), trash]), 409, "urn:chlorofil:problem:type-not-accepted");
+    expect(added).toMatchObject({ detail: "note does not accept quote", cardId: quote.id });
+    expect(await stored()).toEqual([client.id, trash.id]);
+
+    // Restored from the trash: to the book it is refused, to a client it is placed.
+    expectProblem(await put([client, { ...trash, children: [] }, binned]), 409, "urn:chlorofil:problem:type-not-accepted");
+    expect((await put([{ ...client, children: [vehicle, binned] }, { ...trash, children: [] }])).status).toBe(200);
+  });
+
+  it("is 400 validation-failed for a type the server does not know, and leaves alone a card that stays where it is", async () => {
+    const { repository, put } = await setup();
+    const problem = expectProblem(await put([node("note"), node("spreadsheet")]), 400, "urn:chlorofil:problem:validation-failed");
+    expect(problem["errors"]).toEqual([expect.objectContaining({ pointer: "/tree/children/1/type" })]);
+
+    // A card placed before these rules (here written past them) keeps its place; it is checked when it moves or changes type.
+    const legacy = node("vehicle");
+    await repository.transact(WS, { write: true }, (tx) =>
+      tx.writeCard(legacy.id, { parentId: "root", orderKey: "V", type: "vehicle", title: "vehicle", autoTitle: false, data: {}, capabilities: {} }));
+    expect((await put([{ ...legacy, title: "Renamed" }])).status).toBe(200);
+    expectProblem(await put([{ ...legacy, type: "admin" }]), 409, "urn:chlorofil:problem:type-not-accepted");
   });
 });
 

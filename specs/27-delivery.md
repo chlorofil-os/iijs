@@ -48,7 +48,7 @@ Todo:
 - [x] Every role gets a book; its other tools are cards in it (OQ-63).
 - [ ] Confirm or change the proposed defaults OQ-62 to OQ-69 in doc 11 (including "This month" by UTC or IST month, OQ-68).
 - [ ] Push the framework needs commit `42af0c6b` in the chlorofil repo (remote `chlorofil-os/chlorofil-src`) once approved.
-- [ ] `PUT …/document` still replaces the tree without the placement rules (OQ-66).
+- [x] `PUT …/document` applies the placement rules to every card it adds, moves or changes in type, as a push does (OQ-66).
 - [ ] Hash navigation to a freshly created workspace bounces back until reload (framework shell behaviour; file with the framework if it persists).
 - [ ] WS-03 stream, WS-04 share, WS-05 engagement stay unbuilt (OQ-64).
 

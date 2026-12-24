@@ -14,7 +14,7 @@ function tree(title = "Book", children: unknown[] = []): Record<string, unknown>
   return { id: "root", title, autoTitle: false, type: "book", data: {}, children };
 }
 
-const child = { ...tree("Child"), id: "12345678-1234-4567-89ab-123456789abc" };
+const child = { ...tree("Child"), type: "note", id: "12345678-1234-4567-89ab-123456789abc" };
 
 function storedCard(card: Record<string, unknown>) {
   const timestamp = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);

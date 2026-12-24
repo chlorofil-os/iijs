@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { t, tf } from "../strings";
 import { Button, call, Chip, Notice, ProblemBanner, TextField, useAction, useLoad } from "../views/common";
 import {
+  emailCodesOn,
   getMe,
   oauthProviders,
   oauthStartUrl,
@@ -37,6 +38,8 @@ export function SignIn() {
   const [identifier, setIdentifier] = useState("");
   const action = useAction();
   const [providers] = useLoad((signal) => oauthProviders(signal), "providers");
+  // The server refuses e-mailed codes while notifications.email_otp_enabled is off, so the button is offered only when on.
+  const [emailCodes] = useLoad((signal) => emailCodesOn(signal), "emailCodes");
   const [returned] = useState(() => new URLSearchParams(window.location.search).get("oauth"));
   useEffect(() => {
     if (returned !== "done") return;
@@ -168,9 +171,11 @@ export function SignIn() {
               <Button type="submit" variant="primary" className="w-full" disabled={action.pending || !hasIdentifier}>
                 {t("auth.signIn.magicLink")} {badge("magic_link")}
               </Button>
-              <Button className="w-full" disabled={action.pending || !hasIdentifier} onClick={() => void sendCode("email")}>
-                {t("auth.signIn.otpEmail")} {badge("otp_email")}
-              </Button>
+              {emailCodes.status === "ok" && emailCodes.data ? (
+                <Button className="w-full" disabled={action.pending || !hasIdentifier} onClick={() => void sendCode("email")}>
+                  {t("auth.signIn.otpEmail")} {badge("otp_email")}
+                </Button>
+              ) : null}
             </>
           ) : (
             <>

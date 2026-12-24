@@ -3814,6 +3814,9 @@ components:
         notice_version:
           type: string
           description: Version of the privacy notice that consent is tied to.
+        email_otp_enabled:
+          type: boolean
+          description: Whether a sign-in code may be sent by e-mail (`notifications.email_otp_enabled`); the sign-in page offers it only then.
 
     # ---- catalog ------------------------------------------------------------------------------
     Insurer:

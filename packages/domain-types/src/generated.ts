@@ -2065,6 +2065,8 @@ export interface components {
             privacy_url?: string;
             /** @description Version of the privacy notice that consent is tied to. */
             notice_version?: string;
+            /** @description Whether a sign-in code may be sent by e-mail (`notifications.email_otp_enabled`); the sign-in page offers it only then. */
+            email_otp_enabled?: boolean;
         };
         /** @description An insurer of the master list. */
         Insurer: {

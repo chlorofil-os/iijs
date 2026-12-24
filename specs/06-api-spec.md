@@ -74,7 +74,7 @@ Passwordless: no endpoint accepts or resets a password. Challenge endpoints give
 | GET | `/me/capabilities` | session | Effective modules and revision for the current business. |
 | GET | `/settings/modules` | super_admin | Configured and effective modules with revision. |
 | PATCH | `/settings/modules` | super_admin + step-up | Supply revision, reason and changes. Preview returns affected modules without applying them. Stale revisions return 409. |
-| GET | `/app-config` | none | `{min_client_version, force_reload, banner_url, site_name, theme_color, background_color, logo_url, icon_urls, support, grievance_officer, irdai_license, terms_url, privacy_url, notice_version}` from `platform.settings` (`OQ-30`); dynamic `manifest.webmanifest` reads the same settings; tax rates are server-side only |
+| GET | `/app-config` | none | `{min_client_version, force_reload, banner_url, site_name, theme_color, background_color, logo_url, icon_urls, support, grievance_officer, irdai_license, terms_url, privacy_url, notice_version, email_otp_enabled}` from `platform.settings` (`OQ-30`); dynamic `manifest.webmanifest` reads the same settings; tax rates are server-side only |
 
 Web-push subscriptions belong to the ChloroFilOS contract (doc 13), not to this API; there is no `/me/devices`. Auth events (`login_success`, `login_failure`, `otp_requested`, `magic_link_*`, `factor_added`, `factor_removed`, `passkey_*`, `oauth_*`, `recovery_code_used`, `session_revoked`, `refresh_reuse_detected`, `step_up`) go to `audit_log` (doc 05 §9).
 

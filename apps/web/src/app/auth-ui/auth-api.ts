@@ -42,6 +42,11 @@ export function passkeySignIn(assertion: Json): Promise<SessionResult> {
 export const OAUTH_PROVIDERS = ["google", "microsoft"] as const;
 export type OauthProvider = (typeof OAUTH_PROVIDERS)[number];
 
+/** Whether e-mailed sign-in codes are on (`GET /app-config` `email_otp_enabled`); off when the answer lacks it. */
+export async function emailCodesOn(signal?: AbortSignal): Promise<boolean> {
+  return (await getJson<{ email_otp_enabled?: boolean }>("/app-config", undefined, signal)).email_otp_enabled === true;
+}
+
 /** The providers whose accounts may sign in here. */
 export async function oauthProviders(signal?: AbortSignal): Promise<readonly OauthProvider[]> {
   const offered = rowsOf(await getJson<Page<string>>("/auth/oauth/providers", undefined, signal));

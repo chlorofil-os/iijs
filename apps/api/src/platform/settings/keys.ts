@@ -162,7 +162,7 @@ export const emailOtpEnabled = define<boolean>({
   jsonType: "boolean",
   schema: z.boolean(),
   fallback: false,
-  public: false,
+  public: true, // a sign-in page offers e-mail codes only when they are on (GET /app-config),
 });
 
 // ---------------------------------------------------------------- branding and client (public)

@@ -6,7 +6,7 @@
 // and maps SettingValidationError to `validation_failed` (`errors{field:[msg]}`).
 // (confirm: the route object shape, to be aligned with AP-05 when it lands)
 import type { Actor, Database } from "../db/index.js";
-import { appConfig, landingConfig, localeConfig, settingDef, SETTINGS } from "./keys.js";
+import { appConfig, emailOtpEnabled, landingConfig, localeConfig, settingDef, SETTINGS } from "./keys.js";
 import type { AppConfigSettings } from "./keys.js";
 import { SettingValidationError, validateSetting } from "./service.js";
 import type { Settings, StoredSetting } from "./service.js";
@@ -18,23 +18,27 @@ export interface AppConfigBody extends AppConfigSettings {
   active_locales: string[];
   /** Optional landing page (branding.landing_config). (confirm: not in the doc 06 field list) */
   landing: { enabled: boolean; url: string | null };
+  /** Whether a code may be e-mailed for sign-in (notifications.email_otp_enabled), so the sign-in page offers it. */
+  email_otp_enabled: boolean;
 }
 
 export async function buildAppConfig(settings: Settings): Promise<AppConfigBody> {
   // Only definitions flagged public are read here; the assertion keeps it that way.
-  for (const def of [appConfig, localeConfig, landingConfig]) {
+  for (const def of [appConfig, localeConfig, landingConfig, emailOtpEnabled]) {
     if (!def.public) throw new Error(`setting ${def.key} is not public`);
   }
-  const [branding, locales, landing] = await Promise.all([
+  const [branding, locales, landing, emailOtp] = await Promise.all([
     settings.getSetting(appConfig),
     settings.getSetting(localeConfig),
     settings.getSetting(landingConfig),
+    settings.getSetting(emailOtpEnabled),
   ]);
   return {
     ...branding,
     default_locale: locales.default_locale,
     active_locales: [...locales.active_locales],
     landing: { enabled: landing.enabled, url: landing.url },
+    email_otp_enabled: emailOtp,
   };
 }
 

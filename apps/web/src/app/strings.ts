@@ -205,6 +205,8 @@ export const STRINGS = {
   "auth.second.totpLabel": "Authenticator code",
   "auth.second.recoveryLabel": "Recovery code",
   "auth.second.other": "Use another way",
+  "auth.second.setupTitle": "Set up a second sign-in step",
+  "auth.second.setupBody": "Your role needs a second sign-in step, and none is set up yet. Set one up now; you will use it each time you sign in.",
   "auth.magic.title": "Continue signing in",
   "auth.magic.body": "Select Continue to sign in on this device.",
   "auth.magic.continue": "Continue",

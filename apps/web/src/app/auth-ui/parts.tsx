@@ -20,6 +20,14 @@ export function AuthFrame({ title, children }: { title: string; children: ReactN
 }
 
 /**
+ * A code is typed in the middle of its field, larger, in even-width digits spaced apart; the indent
+ * equals the spacing, so the trailing space of the last digit does not pull the code off centre.
+ */
+const CODE_DIGITS = "text-center font-mono text-lg tabular-nums tracking-[0.4em] indent-[0.4em]";
+/** A recovery code (letters, dashes) is centred too, without the digit spacing. */
+const CODE_TEXT = "text-center font-mono text-base";
+
+/**
  * A one-time code form: verify, and resend once the countdown has run out. `onResend` resolves to
  * the time (ms) of the next allowed resend. The resend does not reset the failure count (doc 06 §1).
  */
@@ -69,6 +77,7 @@ export function CodeEntry({
         onChange={setCode}
         autoComplete="one-time-code"
         inputMode={numeric ? "numeric" : "text"}
+        inputClassName={numeric ? CODE_DIGITS : CODE_TEXT}
         autoFocus
         required
       />

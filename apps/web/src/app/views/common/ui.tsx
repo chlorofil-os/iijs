@@ -44,6 +44,7 @@ export function TextField({
   disabled,
   required,
   autoFocus,
+  inputClassName,
 }: {
   label: string;
   value: string;
@@ -56,6 +57,8 @@ export function TextField({
   disabled?: boolean;
   required?: boolean;
   autoFocus?: boolean;
+  /** Classes added to the input itself, after the shared ones (a code field centres its characters). */
+  inputClassName?: string;
 }) {
   const id = useId();
   const described = errors.length > 0 || hint !== undefined ? `${id}-note` : undefined;
@@ -66,7 +69,7 @@ export function TextField({
       </label>
       <input
         id={id}
-        className={INPUT}
+        className={inputClassName === undefined ? INPUT : `${INPUT} ${inputClassName}`}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}

@@ -135,8 +135,9 @@ function redeemLink(token: string, principal: Principal | null): Promise<Grant |
   3. A reader with a grant sees the whole card `data` (framework need N7): this is why cards hold no PII, KYC or bank data.
   4. On `UserDisabled` / `UserAnonymised` every grant to or by that user is revoked (doc 14 §5).
   5. A shared quote card carries `quoteId`; the PDF itself is still fetched through `GET /quotes/{id}/pdf` under the domain API's own authorisation.
-- **Errors:** unknown, expired or revoked token → one uniform `404`.
-- **Tests:** token not stored in clear; revoked link fails; grant on a card does not expose siblings; grants vanish when the user is disabled.
+  6. A grant or link in an archived workspace (WS-07 behaviour 6) opens nothing: the grantee no longer reaches the workspace, and the link is not redeemed (migration 0051).
+- **Errors:** unknown, expired or revoked token, or one into an archived workspace → one uniform `404`.
+- **Tests:** token not stored in clear; revoked link fails; grant on a card does not expose siblings; grants vanish when the user is disabled; an archived workspace is reached by no grantee and its links are not redeemed.
 
 ---
 
@@ -211,13 +212,13 @@ function handleTurn(principal: Principal, ws: string, req: TurnRequest, reply: F
 
 - **Purpose:** tell a signed-in user which workspaces exist for them and what this server supports.
 - **Owns:** `workspace.memberships` *(confirm; may be derived from `workspace.workspaces.owner_user_id`)*.
-- **Public interface:** `GET /capabilities`, `GET /me`, L1 `listWorkspaces` / `createWorkspace` / `DELETE` *(per framework contract)*; declares the `WorkspaceProvisioner` port; handles event `PartnerCreated`.
+- **Public interface:** `GET /capabilities`, `GET /me`, L1 `listWorkspaces` / `createWorkspace` / `DELETE` *(per framework contract)*; declares the `WorkspaceProvisioner` port; implements the `Anonymiser` and `DataExporter` ports of IAM-10 (behaviour 6); handles event `PartnerCreated`.
 - **Depends on:** WS-01, IAM-01 · **Used by:** AP-00; port implemented by PRT-01, IAM-01
 - **Requirements:** C-5, C-6, doc 13 §3 "Workspaces per role" · **Phase:** P3
 
 **LLD:**
 
-- **Files:** `apps/api/src/workspace/directory/{index.ts,capabilities.ts,provision.ts,routes.ts}`.
+- **Files:** `apps/api/src/workspace/directory/{index.ts,capabilities.ts,provision.ts,routes.ts,privacy.ts}`.
 
 ```ts
 type WorkspaceKind = "book" | "desk" | "board" | "tariff-board";
@@ -231,8 +232,9 @@ function ensureWorkspaces(tx: Tx, userId: string): Promise<void>;   // idempoten
   3. An agent may create extra books (doc 13 §3 "optional extra books"); the board and tariff board are shared by staff of the role, not per user *(confirm: one shared board or one per user)*.
   4. `/capabilities` declares auth `cookie` + CSRF, the feature list (`schemasWrite`, `export`/`import`, `activity`, `notifications` + connectors, `assistant`) and limits (doc 13 §6).
   5. `/me` returns the framework principal id (`user_id::text`, doc 05 §2), display name and roles.
+  6. When a person deletes their account (IAM-10) their personal workspaces are archived, not deleted: `archived_at` is set (migration 0051), nobody but the system actor reaches them (not the owner, staff of a role it is shared with or a WS-04 grantee), and they no longer change. Shared staff workspaces stay in use. The data export holds the cards of the caller's own workspaces (OQ-74).
 - **Errors:** listing never reveals a workspace without a grant.
-- **Tests:** a partner never lists a board; second provisioning creates nothing; `/capabilities` matches the contract schema.
+- **Tests:** a partner never lists a board; second provisioning creates nothing; `/capabilities` matches the contract schema; an archived workspace is reached by the system actor alone and neither changes nor is provisioned again.
 
 ---
 

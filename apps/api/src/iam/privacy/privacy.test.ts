@@ -344,6 +344,7 @@ describe("DELETE /me", () => {
     expect(answer.statusCode).toBe(200);
     expect(answer.json()).toEqual({ retained: ["finance rows", "invoice legal-name snapshot"] });
     expect(String(answer.headers["set-cookie"])).toContain("Max-Age=0");
+    expect(answer.headers["clear-site-data"]).toBe(`"storage"`);
     const row = await system((trx) => trx.selectFrom("iam.users").select("status").where("user_id", "=", me.principal.userId).executeTakeFirstOrThrow());
     expect(row.status).toBe("anonymised");
     const audited = await system((trx) =>

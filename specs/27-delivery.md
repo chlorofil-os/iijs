@@ -83,6 +83,9 @@ Open:
 - [ ] Inactive partners cannot sign in, so `inactive_statement_access` has no effect yet.
 - [x] The published contract has no partner, policy, commission or payout operations yet. CD-01 publishes every operation the PRT-01 to PRT-03, POL-01 to POL-03, POL-05, COM-01 to COM-06 and RPT-01 handlers serve; `/policies/export` and `/extract/policy` wait for their handlers.
 - [ ] A repeated `POST /policies` or `POST /payout-batches` answers `409`, not the first record that POL-02 rule 5 promises; the contract says so (OQ-71). A client that lost the first answer reads the record back from the list.
+- [x] The account card downloads the person's data and deletes their account; the workspace is archived, out of reach of its owner, shared staff and WS-04 grantees, and its links are not redeemed (migration 0051, OQ-74).
+- [ ] An archived workspace is kept without an end date, and no screen lists or restores one (OQ-74).
+- [ ] A notification scheduled in a workspace before it was archived is still delivered by the WS-05 job (system actor) to the workspace's people and channels, and WS-05 registers no `Anonymiser`: a deleted user's push subscriptions, channels and preferences stay (OQ-74).
 - [ ] One PostgreSQL backend stopped during one of about ten trial backups and the database restarted. Not reproduced; the app rides over it.
 
 ## Passkeys (IAM-06)

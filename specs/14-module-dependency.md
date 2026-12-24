@@ -337,8 +337,8 @@ Where a lower unit needs something a higher unit owns, the lower unit declares a
 | Port (declared in) | Implemented by | Purpose |
 | --- | --- | --- |
 | `PrincipalEnricher` (IAM-04) | PRT-01 | adds `partner_id` and the partner's login-block state to the `Principal` built from a session |
-| `Anonymiser` (IAM-10) | PRT-01, PRT-02, POL-01, QUO-02 | each module anonymises its own PII when a user is anonymised, and reports what statutory retention kept |
-| `DataExporter` (IAM-10) | PRT-01, POL-01, QUO-02, COM-06 | each module contributes its part of a user's data export |
+| `Anonymiser` (IAM-10) | PRT-01, PRT-02, POL-01, QUO-02, WS-07 | each module anonymises its own PII when a user is anonymised, and reports what statutory retention kept |
+| `DataExporter` (IAM-10) | PRT-01, POL-01, QUO-02, COM-06, WS-07 | each module contributes its part of a user's data export |
 | `Purger` (AP-20) | IAM-04, IAM-05, IAM-03, QUO-02, AP-10, WS-02 (expired `mutationId`s) | each module registers its own retention sweep |
 | `DocumentOwnerPolicy` (AP-10) | PRT-02, POL-02, QUO-03 | decides who may upload, read or verify a document of that owner kind |
 | `WorkspaceProvisioner` (WS-07) | PRT-01, IAM-01 | which workspaces a user gets for the roles held |

@@ -100,7 +100,7 @@ paths:
       tags: [auth]
       operationId: authDeleteMe
       summary: Delete my account by anonymisation
-      description: Anonymises the caller in place (DPDP); every session ends and the session cookies are cleared. Records kept by statutory retention are listed in the answer.
+      description: Anonymises the caller in place (DPDP); every session ends and the session cookies are cleared. The personal workspaces are archived. What is kept is listed in the answer.
       x-roles: [customer, agent, partner, operations, finance, tariff_admin, super_admin]
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
@@ -116,7 +116,7 @@ paths:
                 properties:
                   retained:
                     type: array
-                    description: What statutory retention kept, for example finance rows and the invoice legal-name snapshot.
+                    description: What is kept, by statutory retention or in the archive, for example finance rows and the archived workspace.
                     items:
                       type: string
               example:
@@ -137,7 +137,7 @@ paths:
       tags: [auth]
       operationId: authExportMe
       summary: Export my data
-      description: The caller's data as JSON, one part per module (profile, consents, partner, policyholders of the partner's own book, quotes, statement). The request and its completion are audited.
+      description: The caller's data as JSON, one part per module (profile, consents, partner, policyholders of the partner's own book, quotes, statement, workspaces with their cards). The request and its completion are audited.
       x-roles: [customer, agent, partner, operations, finance, tariff_admin, super_admin]
       responses:
         "200":

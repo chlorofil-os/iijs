@@ -8,7 +8,7 @@ import type { Database } from "../platform/db/index.js";
 import { registerPrivacyPorts } from "./privacy.js";
 
 describe("registerPrivacyPorts", () => {
-  it("registers the Anonymiser of PRT-01, PRT-02, POL-01 and QUO-02 and the DataExporter of PRT-01, POL-01, QUO-02 and COM-06", () => {
+  it("registers the Anonymiser of PRT-01, PRT-02, POL-01, QUO-02 and WS-07 and the DataExporter of PRT-01, POL-01, QUO-02, COM-06 and WS-07", () => {
     const anonymisers: Anonymiser[] = [];
     const exporters: DataExporter[] = [];
     const statementExporter: DataExporter = { name: "statement", export: async () => ({}) };
@@ -16,8 +16,8 @@ describe("registerPrivacyPorts", () => {
       { registerAnonymiser: (port) => void anonymisers.push(port), registerDataExporter: (port) => void exporters.push(port) },
       { db: {} as Database, partners: { findByUser: async () => undefined }, statementExporter },
     );
-    expect(anonymisers.map((port) => port.name)).toEqual(["partners", "kyc", "policyholders", "quotes"]);
-    expect(exporters.map((port) => port.name)).toEqual(["partner", "policyholders", "quotes", "statement"]);
+    expect(anonymisers.map((port) => port.name)).toEqual(["partners", "kyc", "policyholders", "quotes", "workspaces"]);
+    expect(exporters.map((port) => port.name)).toEqual(["partner", "policyholders", "quotes", "statement", "workspaces"]);
     expect(exporters).toContain(statementExporter);
   });
 });

@@ -1,4 +1,4 @@
-// WS-04 share against the migrated dev database (specs/19 "## WS-04" Tests; migration 0049). It
+// WS-04 share against the migrated dev database (specs/19 "## WS-04" Tests; migrations 0049, 0051). It
 // runs in the dev box as calc_app, never on a host. Every test has its own workspaces and users
 // (user ids are referenced by id only, so random ids serve).
 //
@@ -6,12 +6,16 @@
 // - revoked link fails, and the grant its redemption made goes with it;
 // - a grant opens the workspace row to the grantee (policy_workspaces_members) and to no one else;
 // - a non-staff caller never reaches a board through a link (specs/19 WS-01 behaviour 5);
-// - grants vanish when the user is disabled (revokeAllOf as the system actor).
-import { randomBytes, randomUUID } from "node:crypto";
+// - grants vanish when the user is disabled (revokeAllOf as the system actor);
+// - an archived workspace (WS-07, migration 0051) is reached by no owner, grantee or shared staff,
+//   while a live one stays open to its grantee, and a link into it is not redeemed.
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createUsers } from "../../iam/users/index.js";
 import { loadConfig } from "../../platform/config/index.js";
 import { randomToken, sha256 } from "../../platform/crypto/index.js";
 import { createDb } from "../../platform/db/index.js";
@@ -181,5 +185,69 @@ describe("workspace.grants", () => {
     expect((await shares.as(SYSTEM).grantsHeld(stranger.userId as string, ws)).map((grant) => [grant.cardId, grant.role])).toEqual([[card, "owner"]]);
     await shares.as(SYSTEM).revokeAllOf(friend.userId as string);
     expect(await shares.as(SYSTEM).grantsHeld(stranger.userId as string, ws)).toEqual([]);
+  });
+});
+
+describe("an archived workspace (WS-07, migration 0051)", () => {
+  /** Archives the personal workspaces of `owner` in the owner's own transaction, as `DELETE /me` does. */
+  const archive = (owner: Actor) =>
+    db.withTransaction(owner, async (trx) => {
+      const { rows } = await sql<{ archived: number }>`select workspace.archive_workspaces_of(${owner.userId as string}) as archived`.execute(trx);
+      return rows[0]?.archived;
+    });
+
+  /** How many cards of `ws` RLS lets `actor` read. */
+  const cardsSeen = (actor: Actor, ws: string) =>
+    db.withTransaction(actor, async (trx) => {
+      const { rows } = await sql<{ cards: number }>`select count(*)::int as cards from workspace.cards where workspace_id = ${ws}`.execute(trx);
+      return rows[0]?.cards;
+    });
+
+  it("is reached by neither its owner, a grantee nor shared staff, while a live workspace stays open to its grantee", async () => {
+    const owner = agent();
+    const friend = agent();
+    const other = agent();
+    const { userId: staffUserId } = await db.withTransaction(SYSTEM, (trx) =>
+      createUsers().createUser(trx, { fullName: "Share Test Staff", mobile: `+919${String(randomInt(1e8, 1e9))}`, status: "active", roles: ["operations"] }));
+    const staff: Actor = { kind: "staff", userId: staffUserId };
+    // A book of the owner that staff of a role share as well, so each clause of policy_workspaces_members opens it.
+    const { ws, card } = await workspaceOf(owner, { kind: "book", ownerUserId: owner.userId as string, sharedRoleNames: ["operations"], provisionKey: null });
+    const live = await workspaceOf(other, book(other));
+    await shares.as(owner).putGrant({ workspaceId: ws, cardId: card, granteeUserId: friend.userId as string, role: "viewer", createdBy: owner.userId as string });
+    await shares.as(other).putGrant({ workspaceId: live.ws, cardId: live.card, granteeUserId: friend.userId as string, role: "viewer", createdBy: other.userId as string });
+    const cards = await cardsSeen(SYSTEM, ws);
+    expect(cards).toBeGreaterThan(0);
+    for (const actor of [owner, friend, staff]) {
+      expect(await workspaces.as(actor).getWorkspace(ws)).not.toBeNull();
+      expect(await cardsSeen(actor, ws)).toBe(cards);
+    }
+
+    expect(await archive(owner)).toBe(1);
+
+    for (const actor of [owner, friend, staff]) {
+      expect(await workspaces.as(actor).getWorkspace(ws)).toBeNull();
+      expect(await cardsSeen(actor, ws)).toBe(0);
+    }
+    expect(await workspaces.as(SYSTEM).getWorkspace(ws)).not.toBeNull();
+    expect(await cardsSeen(SYSTEM, ws)).toBe(cards);
+    expect(await workspaces.as(friend).getWorkspace(live.ws)).not.toBeNull();
+    expect(await cardsSeen(friend, live.ws)).toBeGreaterThan(0);
+    expect(await archive(owner)).toBe(0);
+  });
+
+  it("does not redeem a link into it, for a user or without one, and records no grant", async () => {
+    const owner = agent();
+    const friend = agent();
+    const { ws, card } = await workspaceOf(owner, book(owner));
+    const token = randomToken(32);
+    await shares.as(owner).insertLink({ workspaceId: ws, cardId: card, tokenHash: sha256(token), role: "viewer", expiresAt: null, createdBy: owner.userId as string });
+    expect(await shares.redeem(sha256(token), null)).toMatchObject({ workspaceId: ws, cardId: card, grant: null });
+
+    expect(await archive(owner)).toBe(1);
+
+    expect(await shares.as(friend).redeem(sha256(token), friend.userId as string)).toBeNull();
+    expect(await shares.redeem(sha256(token), null)).toBeNull();
+    expect(await shares.as(SYSTEM).grantsHeld(friend.userId as string, ws)).toEqual([]);
+    expect(await workspaces.as(friend).getWorkspace(ws)).toBeNull();
   });
 });

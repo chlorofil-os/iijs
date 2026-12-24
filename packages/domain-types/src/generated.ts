@@ -35,7 +35,7 @@ export interface paths {
         post?: never;
         /**
          * Delete my account by anonymisation
-         * @description Anonymises the caller in place (DPDP); every session ends and the session cookies are cleared. Records kept by statutory retention are listed in the answer.
+         * @description Anonymises the caller in place (DPDP); every session ends and the session cookies are cleared. The personal workspaces are archived. What is kept is listed in the answer.
          */
         delete: operations["authDeleteMe"];
         options?: never;
@@ -52,7 +52,7 @@ export interface paths {
         };
         /**
          * Export my data
-         * @description The caller's data as JSON, one part per module (profile, consents, partner, policyholders of the partner's own book, quotes, statement). The request and its completion are audited.
+         * @description The caller's data as JSON, one part per module (profile, consents, partner, policyholders of the partner's own book, quotes, statement, workspaces with their cards). The request and its completion are audited.
          */
         get: operations["authExportMe"];
         put?: never;
@@ -3753,7 +3753,7 @@ export interface operations {
                      *       ]
                      *     } */
                     "application/json": {
-                        /** @description What statutory retention kept, for example finance rows and the invoice legal-name snapshot. */
+                        /** @description What is kept, by statutory retention or in the archive, for example finance rows and the archived workspace. */
                         retained: string[];
                     };
                 };

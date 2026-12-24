@@ -18,4 +18,5 @@ export {
 export type { EnsureDeps, ProvisionSpec, WorkspaceProvisioner } from "./provision.js";
 export { MOUNTABLE_KINDS, MOUNTED_ROOT_TYPE, STAFF_KINDS, listFor, membershipOf } from "./repository.js";
 export type { ListedWorkspace, Membership } from "./repository.js";
+export { WORKSPACE_RETAINED, workspaceAnonymiser, workspaceExporter } from "./privacy.js";
 export { subscribeDirectoryHandlers } from "./events.js";

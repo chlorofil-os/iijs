@@ -22,6 +22,7 @@ import {
   startOauthLink,
   unlinkOauth,
 } from "./auth-api";
+import { YourData } from "./YourData";
 import { PasskeyEnrol, TotpEnrol } from "./Enrol";
 import { AUTH_PATHS, leaveTo } from "./nav";
 import type { Me, Passkey, SessionRow } from "./types";
@@ -367,6 +368,7 @@ export function Security() {
           <RecoveryCodes me={me.data} />
           <LinkedAccounts me={me.data} onChanged={reloadMe} />
           <Sessions />
+          <YourData />
         </>
       ) : null}
     </div>

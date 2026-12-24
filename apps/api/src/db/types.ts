@@ -284,37 +284,6 @@ export interface CommissionItems {
   entry_id: string;
 }
 
-export interface CommissionRecoverableSettlements {
-  /**
-   * UTC instant it was recorded; set by the database.
-   */
-  created_at: Generated<string>;
-  /**
-   * Partner of the receivable; kept here for row-level security.
-   */
-  partner_id: string;
-  /**
-   * The receivable settled (recovery_mode receivable).
-   */
-  recoverable_id: string;
-  /**
-   * Primary key, UUIDv7.
-   */
-  recoverable_settlement_id: Generated<string>;
-  /**
-   * Finance user who recorded it.
-   */
-  settled_by_user_id: string;
-  /**
-   * IST date the money moved.
-   */
-  settled_on: string;
-  /**
-   * Reference of the payment made in another system (bank reference, receipt number), 1 to 100 characters. Not granted to the read-only role.
-   */
-  settlement_reference: string;
-}
-
 export interface CommissionRecoverables {
   /**
    * UTC instant it was posted; set by the database.
@@ -348,6 +317,37 @@ export interface CommissionRecoverables {
    * The cut-and-pay accrual or reversal it comes from; one recoverable per entry at most.
    */
   source_entry_id: string;
+}
+
+export interface CommissionRecoverableSettlements {
+  /**
+   * UTC instant it was recorded; set by the database.
+   */
+  created_at: Generated<string>;
+  /**
+   * Partner of the receivable; kept here for row-level security.
+   */
+  partner_id: string;
+  /**
+   * The receivable settled (recovery_mode receivable).
+   */
+  recoverable_id: string;
+  /**
+   * Primary key, UUIDv7.
+   */
+  recoverable_settlement_id: Generated<string>;
+  /**
+   * Finance user who recorded it.
+   */
+  settled_by_user_id: string;
+  /**
+   * IST date the money moved.
+   */
+  settled_on: string;
+  /**
+   * Reference of the payment made in another system (bank reference, receipt number), 1 to 100 characters. Not granted to the read-only role.
+   */
+  settlement_reference: string;
 }
 
 export interface CommissionRules {
@@ -2564,6 +2564,10 @@ export interface WorkspaceTombstones {
 }
 
 export interface WorkspaceWorkspaces {
+  /**
+   * UTC instant the workspace was archived because its owner deleted their account; NULL while it is in use. An archived workspace is frozen and only the system actor reaches it.
+   */
+  archived_at: string | null;
   /**
    * Last value of the per-workspace change sequence: every card write and tombstone takes the next value as its revision. It is the checkpoint of a pull that has seen every change. Never goes back (trigger).
    */

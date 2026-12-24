@@ -3,7 +3,8 @@
 // transaction, so a refused request stays on record; the anonymisation is one transaction under
 // the caller's actor (migration 0046 lets a partner or agent actor do it on their own row). The
 // answer tells the user what statutory retention kept, and the session cookies are cleared: the
-// trigger of 0002 has revoked every session of the user.
+// trigger of 0002 has revoked every session of the user. `Clear-Site-Data` makes the browser drop the
+// workspace copy the shell keeps for offline use.
 // `GET /me/export` answers the caller's data export (behaviour 4) and `DELETE /me/consents/:purpose` withdraws a
 // consent (behaviour 1). (confirm: neither route is in doc 06; doc 06 makes export jobs asynchronous (`202` + job
 // resource), but the export here is the JSON merge of the modules' parts and is answered inline)
@@ -64,6 +65,7 @@ export function privacyRoutes(deps: PrivacyRoutesDeps): Route[] {
           }
         });
         void ctx.reply.header("set-cookie", clearedSessionCookies());
+        void ctx.reply.header("clear-site-data", '"storage"');
         return { retained: result.retained };
       },
     }),

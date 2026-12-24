@@ -72,6 +72,15 @@ export function getMe(signal?: AbortSignal): Promise<Me> {
   return getJson<Me>("/me", undefined, signal);
 }
 
+export function exportMe(): Promise<Json> {
+  return getJson<Json>("/me/export");
+}
+
+/** Deletes the caller's account; answers what is kept. */
+export function deleteMe(): Promise<{ retained: readonly string[] }> {
+  return call<{ retained: readonly string[] }>("DELETE", "/me");
+}
+
 // Factors and recovery
 
 export function passkeyRegisterOptions(): Promise<unknown> {

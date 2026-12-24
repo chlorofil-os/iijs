@@ -107,6 +107,7 @@ function issueStreamTicket(principal: Principal, ws: string): Promise<{ ticket: 
   5. The stream carries change notices, not authority: a client that misses events recovers by pull.
 - **Errors:** `401` on missing or spent ticket; the stream ends with a close event when the grant is revoked.
 - **Tests:** change pushed on node A reaches a stream on node B; revoking the session closes the stream; reconnect with a checkpoint replays the gap.
+- *Built (2026-12-24):* the LLD files under `workspace/stream/`; AP-00 registers the routes on the contract scope and declares L3 with `streamTicket` and `streamMaxSeconds`. Each open stream reads the WS-02 change feed every second (polling: AP-02 has no dedicated connection to `LISTEN` on), so a change committed on any node reaches the streams of every node; events for cards the caller cannot read are left out (WS-02 `visibleChanges`). The session and the caller's access are re-checked every 60 s by session id, without sliding the idle expiry; a `: ping` comment goes every 15 s; a stream ends after 300 s and the client resumes with its last event id; a position the server did not issue gives one `workspace.reset`. A ticket is single use for 60 s and kept as a hash in `workspace.stream_tickets` (migration 0048), so one issued on one node opens a stream on another. A lost grant ends the response without a close event, as the contract defines none *(confirm: the intervals)*.
 
 ---
 

@@ -50,7 +50,8 @@ Todo:
 - [ ] Push the framework needs commit `42af0c6b` in the chlorofil repo (remote `chlorofil-os/chlorofil-src`) once approved.
 - [x] `PUT …/document` applies the placement rules to every card it adds, moves or changes in type, as a push does (OQ-66).
 - [ ] Hash navigation to a freshly created workspace bounces back until reload (framework shell behaviour; file with the framework if it persists).
-- [ ] WS-03 stream, WS-04 share, WS-05 engagement stay unbuilt (OQ-64).
+- [x] WS-03: a change saved on one device is sent within about a second to every open stream of the workspace, whichever web node serves it (`GET /workspaces/{ws}/sync/stream`; `/capabilities` declares L3 with stream tickets for bearer clients, migration 0048).
+- [ ] WS-04 share, WS-05 engagement stay unbuilt (OQ-64).
 
 ## Quote documents (QUO-03)
 

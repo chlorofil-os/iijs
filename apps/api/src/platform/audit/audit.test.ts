@@ -232,11 +232,12 @@ describe("an audit row cannot be changed (behaviour 5)", () => {
   }
 
   it("calc_app has no UPDATE, DELETE or TRUNCATE path", async () => {
-    for (const statement of [
+    const statements: ((trx: Db) => Promise<unknown>)[] = [
       (trx: Db) => trx.updateTable("platform.audit_log").set({ action_name: "ap07_test.tampered" }).execute(),
       (trx: Db) => trx.deleteFrom("platform.audit_log").execute(),
       (trx: Db) => sql`truncate platform.audit_log`.execute(trx),
-    ]) {
+    ];
+    for (const statement of statements) {
       const error = await caught(db.withTransaction(SYSTEM, statement));
       expect(error).toBeInstanceOf(pg.DatabaseError);
       expect((error as DatabaseError).code).toBe("42501"); // insufficient_privilege

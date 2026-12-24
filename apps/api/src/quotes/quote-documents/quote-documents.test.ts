@@ -407,8 +407,11 @@ describe("the public check", () => {
     expect((await check(issueVerifyToken(crypto, quote.id, "2026-01-01"))).json()).toMatchObject({ valid: true, expired: true });
     const good = issueVerifyToken(crypto, quote.id, "2027-01-05");
     const later = [Buffer.from(`quote:${quote.id}:2099-01-05`).toString("base64url"), ...good.split(".").slice(1)].join(".");
+    // A whole character inside the signature: the last one carries only four bits, so swapping it may decode the same.
+    const at = good.length - 5;
+    const changed = `${good.slice(0, at)}${good[at] === "A" ? "B" : "A"}${good.slice(at + 1)}`;
     const download = crypto.signToken(JSON.stringify({ k: "documents/x" }), new Date(Date.now() + 60_000));
-    for (const token of [later, `${good.slice(0, -2)}AA`, download, "nonsense", issueVerifyToken(crypto, randomUUID(), "2027-01-05")]) {
+    for (const token of [later, changed, download, "nonsense", issueVerifyToken(crypto, randomUUID(), "2027-01-05")]) {
       const answer = await check(token);
       expect([answer.statusCode, answer.json()]).toEqual([200, { valid: false }]);
     }

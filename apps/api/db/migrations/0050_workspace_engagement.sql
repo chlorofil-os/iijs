@@ -214,8 +214,8 @@ create table workspace.delivery_log (
   constraint ck_delivery_log_attempted check ((attempt_count = 0) = (last_attempt_at is null))
 );
 create index ix_delivery_log_connector_id on workspace.delivery_log (connector_id, digest_at);
-create index ix_delivery_log_push_subscription_id on workspace.delivery_log (push_subscription_id) where push_subscription_id is not null;
-create index ix_delivery_log_workspace_id on workspace.delivery_log (workspace_id) where workspace_id is not null;
+create index ix_delivery_log_push_subscription_id on workspace.delivery_log (push_subscription_id);
+create index ix_delivery_log_workspace_id on workspace.delivery_log (workspace_id);
 
 -- ---------------------------------------------------------------- privileges
 revoke all on workspace.activity, workspace.scheduled_notifications, workspace.notifications, workspace.watches,

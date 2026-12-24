@@ -3,7 +3,7 @@
 // service (`createStreamService`), registers the routes on the contract scope
 // (`registerStreamRoutes`), declares L3 with feature `streamTicket` and `streamMaxSeconds` in
 // /capabilities, and ends the open streams on stop (`closeAll`).
-// The stream tickets live in `workspace.stream_tickets` (migration 0047), so a ticket issued on
+// The stream tickets live in `workspace.stream_tickets` (migration 0048), so a ticket issued on
 // one web node opens a stream on any other (`createStreamTickets(db)`); AP-00 hands the store in.
 // (confirm: the HLD gives `openStream(principal, ws, fromCheckpoint, reply)`; it also takes how
 // the request authenticated (`StreamSession`), `fromCheckpoint` is null for "from the head"

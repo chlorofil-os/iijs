@@ -4,7 +4,7 @@
 //
 // The issue (POST …/stream-ticket) and the redeem (GET …/stream?ticket=) are two requests that
 // may reach two different web processes, so the tickets live in the shared database
-// (`workspace.stream_tickets`, migration 0047), never in the memory of one node (doc 20 §1
+// (`workspace.stream_tickets`, migration 0048), never in the memory of one node (doc 20 §1
 // principle 4, §2 "SSE at scale": no sticky sessions). Only the ticket's SHA-256 is stored.
 // (confirm: storage. The HLD says WS-03 owns no tables and leaves the ticket storage open; a
 // table of this unit is the smallest store every node shares.)
@@ -23,7 +23,7 @@ import type { Actor, Database } from "../../platform/db/index.js";
  */
 export const STREAM_TICKET_SECONDS = 60;
 
-/** The ticket store runs as the system actor only (RLS of 0047): the redeem precedes the principal. */
+/** The ticket store runs as the system actor only (RLS of 0048): the redeem precedes the principal. */
 const SYSTEM: Actor = { kind: "system" };
 
 /** A ticket as `randomToken` mints it (base64url); anything else is refused without a query. */

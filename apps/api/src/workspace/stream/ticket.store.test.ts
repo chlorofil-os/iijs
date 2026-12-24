@@ -1,5 +1,5 @@
 /**
- * WS-03 stream tickets in `workspace.stream_tickets` (migration 0047), against the migrated dev
+ * WS-03 stream tickets in `workspace.stream_tickets` (migration 0048), against the migrated dev
  * database as calc_app. Two stores over one database stand for two web nodes: a ticket issued on
  * node A opens a stream on node B (doc 20 §2 "SSE at scale": no sticky sessions), exactly once.
  */

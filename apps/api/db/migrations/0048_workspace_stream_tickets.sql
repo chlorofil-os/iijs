@@ -1,4 +1,4 @@
--- 0047_workspace_stream_tickets.sql
+-- 0048_workspace_stream_tickets.sql
 -- Workspace stream, WS-03 (specs/19 "## WS-03" behaviour 1; contract operation createStreamTicket): the
 -- single-use tickets a bearer client exchanges its token for, because EventSource cannot send an
 -- Authorization header. POST …/sync/stream-ticket and GET …/sync/stream?ticket= are two requests that may

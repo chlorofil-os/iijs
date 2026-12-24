@@ -88,6 +88,11 @@ function sse(model: string, reply: Reply): string {
   return events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
 }
 
+/** The key as sent: `x-api-key`, or `Authorization: Bearer` as SDK 1.x sends it. */
+function keyOf(headers: Headers): string | null {
+  return headers.get("x-api-key") ?? headers.get("authorization")?.replace(/^Bearer /, "") ?? null;
+}
+
 function fakeTransport(answers: Answer[] | (() => Answer)) {
   const sent: Sent[] = [];
   const next = (): Answer => {
@@ -98,7 +103,7 @@ function fakeTransport(answers: Answer[] | (() => Answer)) {
   };
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    sent.push({ url: String(input instanceof Request ? input.url : input), apiKey: new Headers(init?.headers).get("x-api-key"), body });
+    sent.push({ url: String(input instanceof Request ? input.url : input), apiKey: keyOf(new Headers(init?.headers)), body });
     const answer = next();
     if ("connectionFails" in answer) throw new TypeError("fetch failed");
     if ("stall" in answer) {

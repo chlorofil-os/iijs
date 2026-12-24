@@ -50,6 +50,11 @@ const MAX_PDF_ENTRIES = 2_000;
 /** How long a request waits for the worker to print a statement, and how often it looks for the file. (confirm, OQ-76) */
 const PRINT_WAIT_MS = 25_000;
 const PRINT_LOOK_MS = 300;
+/** A printed statement no request took is deleted this long after the request stopped waiting. (confirm, OQ-76) */
+const UNCOLLECTED_MS = 60_000;
+/** The object keys of printed statements: the cleanup job deletes nothing else. */
+const PRINT_PREFIX = "pdf";
+const printKey = z.string().max(200).startsWith(`${PRINT_PREFIX}/`);
 /** What an entry is called on the printed statement. */
 const KIND_WORDS: Readonly<Record<string, string>> = { accrual: "Commission", no_rule: "No commission", reversal: "Reversal", adjustment: "Adjustment", owed_again: "Owed again" };
 const IST_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -178,9 +183,17 @@ export function createStatements(deps: StatementsDeps) {
     };
   }
 
+  /** Deletes a printed statement whatever became of its request (it took the file, gave up or went away); a file already gone is no error. */
+  const printCleanup = jobs.defineQueue<{ key: string }>({
+    name: "commission.statement-cleanup", schema: z.object({ key: printKey }).strict(), retryLimit: 5, retryBackoff: true, deadLetter: deadLetterOf("commission.statement-cleanup"),
+    async handler({ key }) {
+      await storage.store.delete(key);
+    },
+  });
+
   /** The worker has the browser: it prints into the object store under the key the request chose, as the system actor. */
   const printQueue = jobs.defineQueue<PrintJob>({
-    name: "commission.statement", schema: z.object({ partnerId: z.uuid(), from: isoDate, to: isoDate, key: z.string().max(200), until: z.number().int() }).strict(), retryLimit: 1, retryBackoff: false,
+    name: "commission.statement", schema: z.object({ partnerId: z.uuid(), from: isoDate, to: isoDate, key: printKey, until: z.number().int() }).strict(), retryLimit: 1, retryBackoff: false,
     deadLetter: deadLetterOf("commission.statement"),
     async handler({ partnerId, from, to, key, until }, ctx) {
       if (Date.now() > until) return;
@@ -189,13 +202,15 @@ export function createStatements(deps: StatementsDeps) {
       const statement = await ctx.withTransaction((trx) => buildStatement(trx, partnerId, from, to));
       const bytes = await pdf.render({ template: "statement", data: statementPage(statement, { legalName, gstin }), locale: "en" });
       if (Date.now() > until) return;
+      // Queued before the file exists, so no file is left without one; the put starts before `until`, the cleanup a minute after it.
+      await jobs.enqueue(null, printCleanup, { key }, { startAfter: new Date(until + UNCOLLECTED_MS) });
       await storage.store.put(key, Readable.from([Buffer.from(bytes)]), { mediaType: "application/pdf", sizeBytes: bytes.byteLength, sha256: storage.sha256(bytes) });
     },
   });
 
   /** Queues the print and takes the file once the worker has left it; `503` when none came in time. */
   async function printed(job: Pick<PrintJob, "partnerId" | "from" | "to">): Promise<Buffer> {
-    const key = storage.newKey("pdf");
+    const key = storage.newKey(PRINT_PREFIX);
     const until = Date.now() + PRINT_WAIT_MS;
     await jobs.enqueue(null, printQueue, { ...job, key, until });
     for (;;) {
@@ -292,5 +307,5 @@ export function createStatements(deps: StatementsDeps) {
     }),
   };
 
-  return { requestInvoice, printQueue, buildStatement, worksheet, worksheetColumns: WORKSHEET, routes, queue, exporter };
+  return { requestInvoice, printQueue, printCleanup, buildStatement, worksheet, worksheetColumns: WORKSHEET, routes, queue, exporter };
 }

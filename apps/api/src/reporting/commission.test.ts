@@ -4,6 +4,7 @@
  * so every partner here is new. The modules are switched on and left on: the suites share them.
  */
 import { randomInt, randomUUID } from "node:crypto";
+import { buffer } from "node:stream/consumers";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUsers } from "../iam/users/index.js";
@@ -50,7 +51,7 @@ let booking: Booking;
 let entries: Entries;
 let sweep: QueueDef<Record<string, never>>;
 const pages: string[] = [];
-const queued: { queue: string; payload: object }[] = [];
+const queued: { queue: string; payload: object; startAfter?: Date }[] = [];
 let statements: Statements;
 let storage: Storage;
 /** The legal name the statement PDF is printed with; a test sets it to null for a moment. */
@@ -119,7 +120,10 @@ beforeAll(async () => {
     STORAGE_DRIVER: "fs", STORAGE_FS_ROOT: "/tmp/calc-v2-commission-tests", OTP_DRIVER: "console", EMAIL_DRIVER: "console", LLM_DRIVER: "off",
   });
   db = createDb(config);
-  const jobs = { defineQueue: (def: unknown) => def, schedule: () => undefined, enqueue: async (_trx: unknown, queue: { name: string }, payload: object) => { queued.push({ queue: queue.name, payload }); return randomUUID(); }, latestState: async () => "pending" } as unknown as Jobs;
+  const jobs = { defineQueue: (def: unknown) => def, schedule: () => undefined, enqueue: async (_trx: unknown, queue: { name: string }, payload: object, opts?: { startAfter?: Date }) => {
+    queued.push({ queue: queue.name, payload, ...(opts?.startAfter === undefined ? {} : { startAfter: opts.startAfter }) });
+    return randomUUID();
+  }, latestState: async () => "pending" } as unknown as Jobs;
   const events = { publish: async () => randomUUID(), subscribe: (name: string, _handler: string, fn: never) => void handlers.set(name, fn) } as unknown as Events;
   const partners = createPartners({ users, events, settings: createSettings(db), kycGates: async () => ({ pan: true, bank: true, authority_to_solicit: true }) });
   booking = createBooking({ partners, events });
@@ -455,6 +459,23 @@ describe("COM-06 what leaves the ledger", () => {
     for (const part of ["Commission statement", "Test Broking Ltd", "Test person", "<td>Commission</td>", "Total paid", "Balance"]) expect(pages.at(-1)).toContain(part);
     await expect(storage.store.get(job?.key ?? "")).rejects.toMatchObject({ kind: "not_found" });
     expect((await call((await partner()).userId, "GET", url)).statusCode).toBe(404);
+  });
+
+  it("deletes a printed statement that no request took, a minute after the request stopped waiting", async () => {
+    const { id } = await settled();
+    const [key, until] = [storage.newKey("pdf"), Date.now() + 25_000];
+    await statements.printQueue.handler({ partnerId: id, from: "2026-12-01", to: "2027-03-31", key, until }, ctx);
+    expect((await buffer(await storage.store.get(key))).subarray(0, 5).toString()).toBe("%PDF-");
+    const cleanup = queued.find((one) => one.queue === "commission.statement-cleanup" && (one.payload as { key?: string }).key === key);
+    expect(cleanup).toEqual({ queue: "commission.statement-cleanup", payload: { key }, startAfter: new Date(until + 60_000) });
+    await statements.printCleanup.handler({ key }, ctx);
+    await expect(storage.store.get(key)).rejects.toMatchObject({ kind: "not_found" });
+    await statements.printCleanup.handler({ key }, ctx);
+    expect(statements.printCleanup.schema.safeParse({ key: storage.newKey("documents") }).success).toBe(false);
+    const late = storage.newKey("pdf");
+    await statements.printQueue.handler({ partnerId: id, from: "2026-12-01", to: "2027-03-31", key: late, until: Date.now() - 1 }, ctx);
+    await expect(storage.store.get(late)).rejects.toMatchObject({ kind: "not_found" });
+    expect(queued.some((one) => (one.payload as { key?: string }).key === late)).toBe(false);
   });
 
   it("gives finance a worksheet of a payout", async () => {

@@ -1,4 +1,4 @@
--- 0047_workspace_engagement.sql
+-- 0050_workspace_engagement.sql
 -- Workspace engagement, WS-05 (specs/19 "## WS-05", doc 13 §2 and §6): the activity feed, notifications
 -- (pending and scheduled with deliverAt and key, and each user's inbox), card watches, the channels created
 -- from notification connectors with their secrets encrypted, notification preferences, Web Push

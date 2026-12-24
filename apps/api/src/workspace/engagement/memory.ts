@@ -1,6 +1,6 @@
 // WS-05 engagement: an in-memory EngagementRepository, the double the unit's tests run against
 // (no database). It keeps the orderings and uniqueness rules of the PostgreSQL repository
-// (repository.ts, migration 0047): newest first by id, one pending notification per (workspace,
+// (repository.ts, migration 0050): newest first by id, one pending notification per (workspace,
 // key), one watch per (user, workspace, card), one push subscription per (user, endpoint).
 // `state` is open for the tests to inspect. No rollback: a failing `fn` leaves its writes.
 import type {

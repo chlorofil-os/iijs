@@ -1,7 +1,7 @@
-// WS-05 engagement: the PostgreSQL EngagementRepository over the tables of migration 0047, through
+// WS-05 engagement: the PostgreSQL EngagementRepository over the tables of migration 0050, through
 // AP-02 only (specs/16 "## AP-02"; specs/14 §2 rule 6). Statements are plain SQL with bound
 // parameters (kysely `sql`), every table schema-qualified. Who may read or write which row is RLS
-// (0047): the inbox, preferences and push subscriptions are the actor's own, the fan-out job runs
+// (0050): the inbox, preferences and push subscriptions are the actor's own, the fan-out job runs
 // as `system`.
 //
 // Ids are UUID v7 minted by the unit (doc 05 §0); "newest first" is `order by <id> desc`, which is

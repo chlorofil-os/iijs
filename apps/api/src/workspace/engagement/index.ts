@@ -1,6 +1,6 @@
 // WS-05 engagement: public interface (specs/19 "## WS-05"). The contract's engagement features:
 // the activity feed, in-app and channel notifications with schedule (`deliverAt` + `key`), card
-// watches, the people directory and delivery connectors; the tables of migration 0047
+// watches, the people directory and delivery connectors; the tables of migration 0050
 // (workspace.activity, workspace.scheduled_notifications, workspace.notifications,
 // workspace.watches, workspace.connectors, workspace.delivery_log,
 // workspace.notification_preferences, workspace.push_subscriptions).

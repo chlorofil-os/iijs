@@ -1,7 +1,7 @@
 // WS-05 engagement: the rows the unit keeps and its repository port (specs/19 "## WS-05").
 // Wire shapes follow the ChloroFilOS contract (`@chlorofil-os/core` dist/contract/openapi.d.ts,
 // schemas ActivityEntry, Notification, NotificationCreate, ScheduledNotification, Watch, Channel,
-// NotificationPreferences, PushSubscription); the tables are those of migration 0047.
+// NotificationPreferences, PushSubscription); the tables are those of migration 0050.
 import type { Actor, Db } from "../../platform/db/index.js";
 
 export type NotificationLevel = "info" | "success" | "warning" | "error";

@@ -210,6 +210,8 @@ export interface EngagementTx {
   listScheduled(workspaceId: string, offset: number, limit: number): Promise<PendingNotification[]>;
 
   insertInbox(row: InboxNotification): Promise<void>;
+  /** Inserts the row unless one with its id is there already; whether it did (AP-13's in-app channel). */
+  insertInboxOnce(row: InboxNotification): Promise<boolean>;
   /** Newest first (by id). */
   listInbox(userId: string, query: InboxQuery): Promise<InboxNotification[]>;
   countUnread(userId: string, workspaceId?: string): Promise<number>;
@@ -255,6 +257,13 @@ export interface EngagementTx {
    * `upTo`, oldest first (created_at, then id).
    */
   digestRows(channelId: string, upTo: string): Promise<DeliveryRow[]>;
+
+  /**
+   * IAM-10: removes what is the user's own, in the caller's transaction (the user's own actor on `DELETE /me`): the
+   * push subscriptions and user channels (their delivery-log rows go with them), the watches and the inbox, and puts
+   * the preferences back to the defaults (calc_app holds no DELETE on them, migration 0050).
+   */
+  removeUserData(userId: string): Promise<void>;
 }
 
 /** The unit's port to PostgreSQL. */
@@ -278,10 +287,16 @@ export interface Person {
 /**
  * Port: the people of a workspace, the `user` principals with access to it (contract listPeople;
  * behaviour 4, from IAM-01). AP-00 fills it (people.ts `workspaceAudience` reads the WS-07
- * membership columns and IAM-01). `trx` is the transaction the question is asked in.
+ * membership columns and IAM-01). `trx` is the transaction the question is asked in. An archived
+ * workspace has no people.
  */
 export interface Audience {
   people(trx: Db | null, workspaceId: string): Promise<Person[]>;
+  /**
+   * Whether the workspace is archived (WS-07, migration 0051: its owner deleted their account). No user reaches it,
+   * so nothing posted in it before is delivered any more, though the delivery jobs run as `system`, which sees it.
+   */
+  archived(trx: Db | null, workspaceId: string): Promise<boolean>;
 }
 
 /** The subset of `fetch` the webhook transport uses (injected for tests). */

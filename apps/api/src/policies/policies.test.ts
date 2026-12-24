@@ -190,6 +190,14 @@ describe("booking", () => {
     expect(errorsOf(await call(ops, "POST", "/policies", policy(undefined)))).toEqual(["partner_id"]);
   });
 
+  it("tells who booked a policy (AP-00 does not notify a partner of their own booking)", async () => {
+    const { id, userId } = await partner();
+    const [own, forThem] = [await book(userId, policy(id)), await book(ops, policy(id))];
+    expect(await system((trx) => booking.bookedBy(trx, own.policy_id))).toBe(userId);
+    expect(await system((trx) => booking.bookedBy(trx, forThem.policy_id))).toBe(ops);
+    await expect(system((trx) => booking.bookedBy(trx, randomUUID()))).rejects.toMatchObject({ status: 404 });
+  });
+
   it("is refused to agents and finance, to a partner while self-booking is off, and for a partner who is not active", async () => {
     const { id, userId } = await partner();
     expect((await call(agent, "POST", "/policies", policy(id))).statusCode).toBe(403);

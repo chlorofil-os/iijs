@@ -305,6 +305,13 @@ export function createBooking({ partners, events }: { partners: Partners; events
         .where(sql<boolean>`p.policy_end_on - (now() at time zone 'Asia/Kolkata')::date = any (${days}::int[])`).orderBy("p.policy_id").execute();
     },
 
+    /** The user who booked the policy (AP-00: a partner is not told of a policy they booked themselves). */
+    async bookedBy(trx: Db, policyId: string): Promise<string> {
+      const row = await trx.selectFrom("policies.policies").select("created_by_user_id").where("policy_id", "=", policyId).executeTakeFirst();
+      if (row === undefined) throw problem("not_found");
+      return row.created_by_user_id;
+    },
+
     async numbersOf(trx: Db, policyIds: readonly string[]): Promise<Map<string, string>> {
       if (policyIds.length === 0) return new Map();
       const rows = await trx.selectFrom("policies.policies").select(["policy_id", "insurer_policy_number"]).where("policy_id", "in", [...new Set(policyIds)]).execute();

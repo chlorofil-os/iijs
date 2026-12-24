@@ -42,6 +42,7 @@ export function buildJobHandler<P extends object>(
       jobId: job.id,
       queue: def.name,
       retryCount: job.retryCount,
+      createdAt: job.createdOn,
       signal: job.signal,
       actor: SYSTEM_ACTOR,
       withTransaction: (fn) => db.withTransaction(SYSTEM_ACTOR, fn),

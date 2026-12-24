@@ -13,7 +13,7 @@ import { metrics } from "../observability/index.js";
 import type { Logger } from "../observability/index.js";
 import type { Settings } from "../settings/index.js";
 import { createNotify, NotifyError } from "./index.js";
-import type { Notify, NotifyMessage } from "./index.js";
+import type { InAppMessage, Notify, NotifyMessage } from "./index.js";
 
 // ---- fake SMTP transport (nodemailer is the SMTP adapter's only way out)
 
@@ -442,5 +442,94 @@ describe("notify", () => {
     await handler?.fn({ name: "PartnerStatusChanged", partnerId: PARTNER_ID, from: "active", to: "suspended" } as never, "event-1", jobContext());
     expect(enqueued).toEqual([{ trx: TRX, queue: "notify.deliver", payload: { userId: USER_ID, kind: "partner_status_changed", vars: { status: "suspended" } } }]);
     expect(() => notify.onEvent("PartnerStatusChanged", async () => [])).toThrow(NotifyError);
+  });
+});
+
+// ---------------------------------------------------------------- the in-app channel (port InAppChannel)
+
+describe("in-app channel", () => {
+  const QUEUED = new Date("2026-12-24T05:30:00.000Z");
+  const factorAdded: NotifyMessage = { userId: USER_ID, kind: "factor_added", vars: { factor: "Passkey" } };
+  const deliver = (message: NotifyMessage, ctx: JobContext = { ...jobContext(), createdAt: QUEUED }) => {
+    const handler = queues.get("notify.deliver")?.handler;
+    if (handler === undefined) throw new Error("notify.deliver is not defined");
+    return handler(message, ctx);
+  };
+
+  /** Registers a channel that records what it was handed, and how many emails had left by then. */
+  function capture(notify: Notify): Array<{ trx: Db; message: InAppMessage; mailed: number }> {
+    const handed: Array<{ trx: Db; message: InAppMessage; mailed: number }> = [];
+    notify.registerInApp(async (trx, message) => void handed.push({ trx, message, mailed: mail.sent.length }));
+    return handed;
+  }
+
+  it("gets the first paragraph of the email, the level of the kind, the job and when it was queued, before the email leaves", async () => {
+    const notify = build(config("msg91", "smtp"));
+    notify.registerContactResolver(async () => ({ email: EMAIL }));
+    const handed = capture(notify);
+    await deliver(factorAdded);
+    expect(handed).toEqual([
+      {
+        trx: TRX,
+        mailed: 0,
+        message: { userId: USER_ID, kind: "factor_added", level: "warning", text: "Added to your account: Passkey.", jobId: "job-1", queuedAt: "2026-12-24T05:30:00.000Z" },
+      },
+    ]);
+    expect(mail.sent).toHaveLength(1);
+    expect(JSON.stringify(handed)).not.toContain(EMAIL);
+  });
+
+  it("gets the same message on every run of one job, and a failed send still fails the job", async () => {
+    mail.fail = true;
+    const notify = build(config("msg91", "smtp"));
+    notify.registerContactResolver(async () => ({ email: EMAIL }));
+    const handed = capture(notify);
+    const ctx: JobContext = { ...jobContext(), createdAt: QUEUED };
+    await expect(deliver(factorAdded, ctx)).rejects.toMatchObject({ kind: "provider_failed" });
+    await expect(deliver(factorAdded, { ...ctx, retryCount: 1 })).rejects.toMatchObject({ kind: "provider_failed" });
+    expect(handed).toHaveLength(2);
+    expect(handed[1]?.message).toEqual(handed[0]?.message);
+  });
+
+  it("gets a notification of a user without a verified email, and none of a user the resolver does not know as active", async () => {
+    const other = "6e1c2b3a-0f9e-4d8c-b7a6-123456789012";
+    const notify = build(config("msg91", "smtp"));
+    notify.registerContactResolver(async (userId) => (userId === USER_ID ? {} : null));
+    const handed = capture(notify);
+    await deliver({ userId: USER_ID, kind: "payout_paid", vars: { batch_reference: "INV/2026-27/0007", amount: "12500.50" } });
+    await deliver({ ...factorAdded, userId: other });
+    expect(mail.sent).toHaveLength(0);
+    expect(handed.map((entry) => entry.message)).toEqual([
+      expect.objectContaining({ userId: USER_ID, kind: "payout_paid", level: "success", text: "Your payout INV/2026-27/0007 of Rs. 12500.50 has been paid. Your statement is available on calc-v2." }),
+    ]);
+  });
+
+  it("never gets a code, a sign-in link, an invitation or a shared quote", async () => {
+    const notify = build(config("msg91", "smtp"));
+    notify.registerContactResolver(async () => ({ email: EMAIL }));
+    const handed = capture(notify);
+    const link = `${ORIGIN}/auth/magic#t=fixture`;
+    await deliver({ userId: USER_ID, kind: "otp", vars: { code: CODE, minutes: "5" } });
+    await deliver({ userId: USER_ID, kind: "magic_link", vars: { url: link, minutes: "10" } });
+    await deliver({ userId: USER_ID, kind: "invite", vars: { url: link, days: "7" } });
+    await deliver({ userId: USER_ID, kind: "quote_share", vars: { url: link, until: "2026-12-31" } });
+    expect(mail.sent).toHaveLength(4);
+    expect(handed).toEqual([]);
+  });
+
+  it("gets nothing when the email template cannot be filled, and the SMS still leaves", async () => {
+    const notify = build(config("msg91", "smtp"));
+    notify.registerContactResolver(async () => ({ mobileE164: MOBILE }));
+    const handed = capture(notify);
+    await deliver({ userId: USER_ID, kind: "policy_booked", channel: "sms", vars: {} });
+    expect(handed).toEqual([]);
+    expect(calls.map((call) => call.body.template_id)).toEqual(["65f0c0ffee0000000000pb01"]);
+    expect(lines.some((line) => line.level === "warn" && line.msg === "in-app copy skipped: the template was not rendered")).toBe(true);
+  });
+
+  it("is registered once", () => {
+    const notify = build(config("msg91", "smtp"));
+    notify.registerInApp(async () => undefined);
+    expect(() => notify.registerInApp(async () => undefined)).toThrow(NotifyError);
   });
 });

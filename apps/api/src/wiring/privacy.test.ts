@@ -8,7 +8,7 @@ import type { Database } from "../platform/db/index.js";
 import { registerPrivacyPorts } from "./privacy.js";
 
 describe("registerPrivacyPorts", () => {
-  it("registers the Anonymiser of PRT-01, PRT-02, POL-01, QUO-02 and WS-07 and the DataExporter of PRT-01, POL-01, QUO-02, COM-06 and WS-07", () => {
+  it("registers the Anonymiser of PRT-01, PRT-02, POL-01, QUO-02, WS-05 and WS-07 and the DataExporter of PRT-01, POL-01, QUO-02, COM-06, WS-07 and WS-05", () => {
     const anonymisers: Anonymiser[] = [];
     const exporters: DataExporter[] = [];
     const statementExporter: DataExporter = { name: "statement", export: async () => ({}) };
@@ -16,8 +16,9 @@ describe("registerPrivacyPorts", () => {
       { registerAnonymiser: (port) => void anonymisers.push(port), registerDataExporter: (port) => void exporters.push(port) },
       { db: {} as Database, partners: { findByUser: async () => undefined }, statementExporter },
     );
-    expect(anonymisers.map((port) => port.name)).toEqual(["partners", "kyc", "policyholders", "quotes", "workspaces"]);
-    expect(exporters.map((port) => port.name)).toEqual(["partner", "policyholders", "quotes", "statement", "workspaces"]);
+    // WS-05 removes the user's own rows before WS-07 archives the user's workspaces.
+    expect(anonymisers.map((port) => port.name)).toEqual(["partners", "kyc", "policyholders", "quotes", "notifications", "workspaces"]);
+    expect(exporters.map((port) => port.name)).toEqual(["partner", "policyholders", "quotes", "statement", "workspaces", "notifications"]);
     expect(exporters).toContain(statementExporter);
   });
 });

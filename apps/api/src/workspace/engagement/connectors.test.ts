@@ -230,6 +230,24 @@ describe("webhook delivery (behaviours 2 and 3)", () => {
     expect(h.calls).toHaveLength(1);
   });
 
+  it("does not send a delivery held through quiet hours when its workspace is archived meanwhile (WS-07)", async () => {
+    const h = await setup();
+    await createHook(h);
+    await h.engagement.handlers.putNotificationPreferences(
+      request({ body: { matrix: {}, digest: "instant", quietHours: { start: "11:00", end: "12:00", tz: "Asia/Kolkata" } }, caller: caller(GRACE) }),
+    );
+    await notifyGrace(h);
+    await h.jobs.drain();
+    expect(h.calls).toHaveLength(0);
+    h.archived.add(WS);
+    h.clock.set("2026-11-01T06:30:00Z");
+    await h.jobs.drainAll();
+    expect(h.calls).toHaveLength(0);
+    const log = [...h.repository.state.deliveries.values()];
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ status: "skipped", errorKind: "workspace_archived", attemptCount: 0 });
+  });
+
   it("a workspace channel needs owner on the root and receives notifications to the workspace", async () => {
     const h = await setup();
     const created = await h.engagement.handlers.createWorkspaceChannel(request({ params: { ws: WS }, body: HOOK, caller: caller(ADA) }));
@@ -335,6 +353,30 @@ describe("digests (contract NotificationPreferences.digest)", () => {
     await h.jobs.drain();
     expect(h.calls).toHaveLength(1);
     expect((JSON.parse(h.calls[0]?.body ?? "{}") as { type: string }).type).toBe("digest");
+  });
+
+  it("a digest leaves out the rows of a workspace archived before it is sent, and settles them as skipped (WS-07)", async () => {
+    const OTHER = "3f9b8a3e-6c1d-4e0a-9a51-6d3f0f4f2b10";
+    const h = await setup();
+    // A second workspace Grace is in, posted to through the exported notify().
+    const people = h.audience.people.bind(h.audience);
+    h.audience.people = async (trx, ws) => (ws === OTHER ? [{ id: GRACE, name: "Grace Hopper" }] : people(trx, ws));
+    await createHook(h);
+    await prefer(h, { digest: "daily" });
+    await notifyGrace(h, "From the archived one");
+    await h.engagement.notify(null, { workspaceId: OTHER, userId: GRACE, kind: "reminder", title: "From the other one" });
+    await h.jobs.drain();
+    expect(h.repository.state.deliveries.size).toBe(2);
+
+    h.archived.add(WS);
+    h.clock.set("2026-11-02T00:00:00Z");
+    await h.jobs.drainAll();
+    expect(h.calls).toHaveLength(1);
+    const sent = JSON.parse(h.calls[0]?.body ?? "{}") as { notifications: Record<string, unknown>[] };
+    expect(sent.notifications.map((n) => n["text"])).toEqual(["From the other one"]);
+    const byWorkspace = new Map([...h.repository.state.deliveries.values()].map((row) => [row.workspaceId, row]));
+    expect(byWorkspace.get(OTHER)).toMatchObject({ status: "sent", attemptCount: 1 });
+    expect(byWorkspace.get(WS)).toMatchObject({ status: "skipped", errorKind: "workspace_archived", attemptCount: 0 });
   });
 
   it("a failed digest retries every row it holds and lands once in the dead-letter queue", async () => {

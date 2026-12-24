@@ -8,8 +8,11 @@ import type { Db } from "../platform/db/index.js";
 import type { DomainEventName, EventOf } from "../platform/events/index.js";
 import { SYSTEM_ACTOR } from "../platform/jobs/index.js";
 import type { JobContext } from "../platform/jobs/index.js";
-import type { NotifyMessage } from "../platform/notify/index.js";
-import { NOTIFIED_EVENTS, notificationLookups, registerEventNotifications } from "./notifications.js";
+import { EMAIL_TEMPLATE_KINDS } from "../platform/notify/index.js";
+import type { InAppChannel, InAppMessage, NotifyMessage } from "../platform/notify/index.js";
+import { provisionKey, provisionedWorkspaceId } from "../workspace/directory/index.js";
+import type { InAppInput } from "../workspace/engagement/index.js";
+import { NOTIFIED_EVENTS, inAppKind, notificationLookups, registerEventNotifications, registerInAppChannel } from "./notifications.js";
 import type { NotificationLookups } from "./notifications.js";
 
 const PARTNER_ID = "7a1c2b3a-0f9e-4d8c-b7a6-123456789012";
@@ -18,6 +21,7 @@ const POLICY_ID = "0193f000-0000-7000-8000-000000000001";
 const ENTRY_ID = "0193f000-0000-7000-8000-000000000002";
 const BATCH_ID = "0193f000-0000-7000-8000-000000000003";
 const FINANCE = ["0193f000-0000-7000-8000-0000000000f1", "0193f000-0000-7000-8000-0000000000f2"];
+const STAFF_USER = "0193f000-0000-7000-8000-0000000000e1";
 
 const TRX = { fake: "trx" } as unknown as Db;
 
@@ -37,6 +41,7 @@ function registered(overrides: Partial<NotificationLookups> = {}): Map<DomainEve
   const lookups: NotificationLookups = {
     partnerUser: async (_trx, partnerId) => (partnerId === PARTNER_ID ? PARTNER_USER : "unknown"),
     policyNumber: async (_trx, policyId) => (policyId === POLICY_ID ? "OG-26-1801-0001" : undefined),
+    bookedBy: async () => STAFF_USER,
     payout: async () => ({ reference: "INV/2026-27/0007", amount: "12500.50" }),
     entryPolicy: async () => POLICY_ID,
     financeUsers: async () => FINANCE,
@@ -80,6 +85,10 @@ describe("registerEventNotifications", () => {
     expect(await messagesOf({ name: "PolicyBooked", policyId: POLICY_ID, partnerId: PARTNER_ID }, { policyNumber: async () => undefined })).toEqual([
       { userId: PARTNER_USER, kind: "policy_booked", vars: { policy_reference: POLICY_ID } },
     ]);
+  });
+
+  it("PolicyBooked tells nobody when the partner's own login booked the policy", async () => {
+    expect(await messagesOf({ name: "PolicyBooked", policyId: POLICY_ID, partnerId: PARTNER_ID }, { bookedBy: async () => PARTNER_USER })).toEqual([]);
   });
 
   it("CommissionComputed alerts every active finance user of a no_rule entry, and nobody of another kind", async () => {
@@ -129,5 +138,59 @@ describe("notificationLookups", () => {
       reference: BATCH_ID,
       amount: "12600.00",
     });
+  });
+});
+
+describe("registerInAppChannel", () => {
+  const message: InAppMessage = {
+    userId: PARTNER_USER,
+    kind: "payout_paid",
+    level: "success",
+    text: "Your payout INV/2026-27/0007 of Rs. 12500.50 has been paid.",
+    jobId: "4f1c2b3a-0f9e-4d8c-b7a6-123456789012",
+    queuedAt: "2026-12-24T05:30:00.000Z",
+  };
+
+  function registeredChannel(): { channel: InAppChannel; handed: Array<{ trx: Db; input: InAppInput }> } {
+    const handed: Array<{ trx: Db; input: InAppInput }> = [];
+    const channels: InAppChannel[] = [];
+    registerInAppChannel({ registerInApp: (registered) => void channels.push(registered) }, async (trx, input) => {
+      handed.push({ trx, input });
+      return "delivered";
+    });
+    const [channel] = channels;
+    if (channel === undefined || channels.length !== 1) throw new Error("expected one in-app channel");
+    return { channel, handed };
+  }
+
+  it("places a queued notification in the recipient's own book, under its contract kind, once per notify.deliver job", async () => {
+    const { channel, handed } = registeredChannel();
+    await channel(TRX, message);
+    expect(handed).toEqual([
+      {
+        trx: TRX,
+        input: {
+          workspaceId: provisionedWorkspaceId(provisionKey("book", PARTNER_USER)),
+          userId: PARTNER_USER,
+          kind: "payout-paid",
+          level: "success",
+          text: message.text,
+          sourceKey: `notify.deliver:${message.jobId}`,
+          at: "2026-12-24T05:30:00.000Z",
+        },
+      },
+    ]);
+  });
+
+  it("hands a retried job's message over as the same source", async () => {
+    const { channel, handed } = registeredChannel();
+    await channel(TRX, message);
+    await channel(TRX, { ...message });
+    expect(handed[1]?.input).toEqual(handed[0]?.input);
+  });
+
+  it("names every template kind as a contract NotificationKind", () => {
+    for (const kind of EMAIL_TEMPLATE_KINDS) expect(inAppKind(kind)).toMatch(/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/);
+    expect(inAppKind("partner_kyc_verified")).toBe("partner-kyc-verified");
   });
 });

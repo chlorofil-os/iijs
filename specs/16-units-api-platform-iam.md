@@ -418,7 +418,7 @@ function formatInvoiceNumber(prefix: string, financialYear: string, n: number): 
 
 - **Purpose:** deliver OTPs and notifications through replaceable providers.
 - **Owns:** `platform/notify/`; no tables (delivery state is the pg-boss job and logs).
-- **Public interface:** `sendOtp`, `sendEmail`, `notify(event)`; provider interfaces `OtpProvider`, `WhatsAppProvider`, `EmailProvider`.
+- **Public interface:** `sendOtp`, `sendEmail`, `notify(event)`; provider interfaces `OtpProvider`, `WhatsAppProvider`, `EmailProvider`; ports `ContactResolver` (IAM-01) and `InAppChannel` (WS-05, doc 14 §6), registered by AP-00.
 - **Depends on:** AP-01, AP-08, AP-11 · **Used by:** IAM-05, QUO-03, PRT-02, POL-05, WS-05; handles events of doc 14 §5.
 - **Requirements:** FR-R4, FR-A1; OQ-29, OQ-38; S13; doc 07 §7 · **Phase:** P3
 
@@ -441,6 +441,7 @@ function sendOtp(channel: "sms" | "whatsapp" | "email", target: string, code: st
   5. OTP sends are synchronous to the request with a short timeout (the code must leave before the `202`) *(confirm: or enqueue with high priority)*; other notifications are jobs with retry and dead letter.
   6. Messages never contain a credential or secret except the OTP message itself; the target and code are never logged (target is masked).
   7. Provider calls are HTTPS with signed/authenticated requests.
+  8. In-app copy: a queued notification to a user the `ContactResolver` knows as active is handed to the `InAppChannel`, if one is registered, before its email or SMS is sent and whether or not the user has a verified address: the first paragraph of the rendered email text, a level by kind, the job id and the instant the job was queued, so every run of one job hands the same message. Not for `otp`, `magic_link`, `invite` or `quote_share`; nothing when the template cannot be filled *(OQ-75)*.
 - **Errors:** provider failure of an OTP send → the challenge request still answers uniformly; the failure is metered and alerted.
 - **Tests:** fake providers capture messages; WhatsApp path passes only the code; disabled email OTP refused; no secret in logs.
 

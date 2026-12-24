@@ -1,6 +1,7 @@
 // IAM-04 sessions, the routes (specs/16 "## IAM-04"; doc 06 §2 "Sign-in", "Sessions and
 // step-up"): `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/sessions` (the device list),
-// `DELETE /auth/sessions/{id}`.
+// `DELETE /auth/sessions/{id}`. Signing out clears the session cookies and, by `Clear-Site-Data:
+// "storage"`, what the browser stored for the site.
 import { sql } from "kysely";
 import { z } from "zod";
 import { accessFor, actorOf, principalOf } from "../../platform/authz/index.js";
@@ -61,6 +62,8 @@ export function sessionRoutes(deps: SessionRoutesDeps): Route[] {
           }),
         );
         void ctx.reply.header("set-cookie", clearedSessionCookies());
+        // The browser drops what the shell stored for offline use (the workspace copy), as on `DELETE /me`.
+        void ctx.reply.header("clear-site-data", '"storage"');
         return undefined;
       },
     }),

@@ -85,7 +85,9 @@ Open:
 - [ ] A repeated `POST /policies` or `POST /payout-batches` answers `409`, not the first record that POL-02 rule 5 promises; the contract says so (OQ-71). A client that lost the first answer reads the record back from the list.
 - [x] The account card downloads the person's data and deletes their account; the workspace is archived, out of reach of its owner, shared staff and WS-04 grantees, and its links are not redeemed (migration 0051, OQ-74).
 - [ ] An archived workspace is kept without an end date, and no screen lists or restores one (OQ-74).
-- [ ] A notification scheduled in a workspace before it was archived is still delivered by the WS-05 job (system actor) to the workspace's people and channels, and WS-05 registers no `Anonymiser`: a deleted user's push subscriptions, channels and preferences stay (OQ-74).
+- [x] A notification scheduled in a workspace before it was archived reaches nobody: the WS-05 delivery jobs ask whether the workspace is archived, take its pending row and settle its held channel deliveries as `skipped` (`workspace_archived`). WS-05 registers an `Anonymiser` (a deleted user's inbox, watches, user channels and Web Push subscriptions go, the preferences return to the defaults) and a `DataExporter` (notifications, preferences, watches, channels without secrets) (OQ-74, OQ-75).
+- [x] Every notification AP-13 queues (not codes, sign-in links, invitations or shared quotes) also lands in the recipient's WS-05 inbox, in their book, once per delivery job (port `InAppChannel`, doc 14 §6; OQ-75). Signing out clears the browser's storage (`Clear-Site-Data`), as deleting the account does. A partner who books a policy themselves is not told of it.
+- [ ] WS-05 is not mounted: its contract operations (inbox, preferences, channels, watches, people, activity), queues and `notifications` capability wait until the webhook connector's targets are restricted and Web Push has keys; until then the in-app rows are kept and exported but not shown (OQ-75).
 - [ ] One PostgreSQL backend stopped during one of about ten trial backups and the database restarted. Not reproduced; the app rides over it.
 
 ## Passkeys (IAM-06)

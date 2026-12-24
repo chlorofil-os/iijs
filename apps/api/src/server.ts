@@ -6,14 +6,16 @@
 // AP-09 storage, AP-10 documents, AP-11 settings, AP-13 notify, AP-14 pdf, AP-15 observability,
 // AP-16 events, AP-18 authz, AP-20 housekeeping (wiring/platform.ts), IAM-01 to IAM-05,
 // IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-03 stream, WS-04
-// share, WS-07 directory) at `/api/chlorofil`. Ports of units not built yet have interim implementations
-// below, each marked.
+// share, WS-07 directory) at `/api/chlorofil`. Of WS-05 engagement only the inbox is wired, as AP-13's
+// in-app channel; its contract routes and queues are not mounted yet (doc 11 OQ-75). Ports of units not
+// built yet have interim implementations below, each marked.
 import { createPartnerEnricher } from "./partners/partners/index.js";
 import { reportRoutes } from "./reporting/reports/index.js";
 import { buildCommission } from "./wiring/commission.js";
 import { buildPolicies } from "./wiring/policies.js";
 import { buildPartners } from "./wiring/partners.js";
 import { registerPrivacyPorts } from "./wiring/privacy.js";
+import { registerInAppChannel } from "./wiring/notifications.js";
 import { mountClient } from "./wiring/client.js";
 import { sql } from "kysely";
 import type { Config } from "./platform/config/index.js";
@@ -27,6 +29,7 @@ import type { App, Route, RouteGuards } from "./platform/http/index.js";
 import { logger } from "./platform/observability/index.js";
 import type { ReadinessCheck } from "./platform/observability/index.js";
 import { createDirectoryHandlers, ensureWorkspaces, listFor, membershipOf, roleProvisioner, subscribeDirectoryHandlers } from "./workspace/directory/index.js";
+import { createEngagementRepository, createInAppChannel, workspaceAudience } from "./workspace/engagement/index.js";
 import { CSRF_COOKIE, SESSION_COOKIE } from "./iam/sessions/index.js";
 import { CSRF_HEADER } from "./platform/http/index.js";
 import type { WorkspaceAccess } from "./workspace/store/index.js";
@@ -107,6 +110,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
     const commission = buildCommission(platform, partners.partners, partners.kyc, iam.users, policies.booking);
     // IAM-10: the modules' Anonymiser and DataExporter ports (doc 14 §6).
     registerPrivacyPorts(iam.privacy, { db, partners: partners.partners, statementExporter: commission.exporter });
+    // AP-13's in-app channel: WS-05's inbox (doc 14 §6 `InAppChannel`), written in the notify.deliver job as `system`.
+    registerInAppChannel(platform.notify, createInAppChannel({ repository: createEngagementRepository(db), audience: workspaceAudience(iam.users) }));
 
     // Tier 2: the HTTP kernel with the guards of the higher units.
     app = await createApp({ config, csrf: iam.csrf, guards: guards(iam) });

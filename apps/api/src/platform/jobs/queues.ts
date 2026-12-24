@@ -11,6 +11,11 @@ export interface JobContext {
   readonly queue: string;
   /** 0 on the first run, then one more per retry. */
   readonly retryCount: number;
+  /**
+   * When the job was queued, the same on every run of it (pg-boss `createdOn`): the instant a handler stamps on what
+   * it writes once per job. Set by the worker; a context built by hand may leave it out.
+   */
+  readonly createdAt?: Date;
   /** Aborted when the job expires or the worker stops. */
   readonly signal: AbortSignal;
   /** The `system` actor every handler runs as (behaviour 2). */

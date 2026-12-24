@@ -217,6 +217,25 @@ describe("recipients are checked again when a notification is delivered", () => 
     await h.jobs.drain();
     expect(h.repository.state.inbox.size).toBe(0);
   });
+
+  it("a notification scheduled in a workspace archived before deliverAt is taken and reaches nobody (WS-07)", async () => {
+    const h = await setup();
+    const hook = await h.engagement.handlers.createChannel(
+      request({ params: {}, body: { kind: "webhook", config: { url: "https://hooks.example.com/g", secret: "0123456789abcdef-grace" } }, caller: caller(GRACE) }),
+    );
+    expect(hook.status).toBe(201);
+    expect((await post(h, reminder("Renewal due", "2026-11-30T08:00:00Z"))).status).toBe(201);
+    expect(await scheduled(h)).toHaveLength(1);
+
+    // The owner deletes their account: WS-07 archives the workspace.
+    h.archived.add(WS);
+    h.clock.set("2026-12-01T00:00:00Z");
+    await h.jobs.drainAll();
+    expect(h.repository.state.pending.size).toBe(0);
+    expect(h.repository.state.inbox.size).toBe(0);
+    expect(h.repository.state.deliveries.size).toBe(0);
+    expect(h.calls).toHaveLength(0);
+  });
 });
 
 describe("createNotification validation", () => {

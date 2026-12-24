@@ -348,6 +348,20 @@ function engagementTx(trx: Db): EngagementTx {
           ${jsonb(row.action)}, ${row.actorUserId}, ${row.createdAt}::timestamptz, ${row.readAt}::timestamptz)`.execute(trx);
     },
 
+    async insertInboxOnce(row) {
+      return (
+        (await affected(
+          trx,
+          sql`insert into workspace.notifications
+              (notification_id, recipient_user_id, workspace_id, notification_kind, level, notification_text, card_id, action, actor_user_id,
+               created_at, read_at)
+            values (${row.id}, ${row.recipientUserId}, ${row.workspaceId}, ${row.kind}, ${row.level}, ${row.text}, ${row.cardId},
+              ${jsonb(row.action)}, ${row.actorUserId}, ${row.createdAt}::timestamptz, ${row.readAt}::timestamptz)
+            on conflict on constraint pk_notifications do nothing`,
+        )) > 0
+      );
+    },
+
     async listInbox(userId, query) {
       const result = await rows(
         trx,
@@ -580,6 +594,19 @@ function engagementTx(trx: Db): EngagementTx {
           order by created_at, delivery_id`,
       );
       return result.map(deliveryOf);
+    },
+
+    async removeUserData(userId) {
+      // Each statement is under the owner policies of 0050; the delivery-log rows of a subscription or a channel go
+      // with it (on delete cascade).
+      await sql`delete from workspace.push_subscriptions where user_id = ${userId}`.execute(trx);
+      await sql`delete from workspace.connectors where target = 'user' and owner_user_id = ${userId}`.execute(trx);
+      await sql`delete from workspace.watches where user_id = ${userId}`.execute(trx);
+      await sql`delete from workspace.notifications where recipient_user_id = ${userId}`.execute(trx);
+      await sql`update workspace.notification_preferences
+        set preference_matrix = '{}'::jsonb, digest = 'instant', quiet_hours_start = null, quiet_hours_end = null, quiet_hours_time_zone = null,
+            updated_at = now()
+        where user_id = ${userId}`.execute(trx);
     },
   };
 }

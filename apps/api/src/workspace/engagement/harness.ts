@@ -145,9 +145,15 @@ export const fakeCrypto = {
     Buffer.from(Buffer.from(blob).toString("utf8").slice("enc:".length), "base64").toString("utf8"),
 };
 
-/** The people of each workspace (the audience port AP-00 fills from WS-07, WS-04 and IAM-01). */
-export function fixedAudience(people: Record<string, Person[]>): Audience {
-  return { people: async (_trx, ws) => people[ws] ?? [] };
+/**
+ * The people of each workspace (the audience port AP-00 fills from WS-07, WS-04 and IAM-01); a workspace in
+ * `archived` has nobody, as workspaceAudience answers for one archived by WS-07.
+ */
+export function fixedAudience(people: Record<string, Person[]>, archived: ReadonlySet<string> = new Set()): Audience {
+  return {
+    people: async (_trx, ws) => (archived.has(ws) ? [] : (people[ws] ?? [])),
+    archived: async (_trx, ws) => archived.has(ws),
+  };
 }
 
 /** A workspace-wide role (a member of a shared workspace). */
@@ -194,6 +200,10 @@ export interface Harness {
   calls: FetchCall[];
   /** The status the webhook endpoint answers (change it in a test). */
   webhook: { status: number };
+  /** The people port of the unit, the one `engagement` was built with. */
+  audience: Audience;
+  /** Workspaces archived by WS-07 (add one in a test). */
+  archived: Set<string>;
 }
 
 /** Ids that sort by creation, as UUID v7 do. */
@@ -243,10 +253,12 @@ export async function setup(options: { people?: Person[]; access?: WorkspaceAcce
   const webhook = { status: 200 };
   const { fetch, calls } = capturingFetch(() => webhook.status);
   const repository = createInMemoryEngagementRepository();
+  const archived = new Set<string>();
+  const audience = fixedAudience({ [WS]: people }, archived);
   const engagement = createEngagement({
     repository,
     store,
-    audience: fixedAudience({ [WS]: people }),
+    audience,
     ...(options.access === undefined ? {} : { access: options.access }),
     ...(options.webPush === undefined ? {} : { webPush: options.webPush }),
     jobs,
@@ -255,5 +267,5 @@ export async function setup(options: { people?: Person[]; access?: WorkspaceAcce
     now: clock.now,
     newId: sequentialIds(),
   });
-  return { clock, jobs, store, repository, engagement, calls, webhook };
+  return { clock, jobs, store, repository, engagement, calls, webhook, audience, archived };
 }

@@ -4,7 +4,7 @@
 // (`exportUserData`, a merge of every registered `DataExporter`) and deletion by anonymisation
 // (`anonymiseUser`, which calls every registered `Anonymiser`); routes `DELETE /me`, `GET /me/export`
 // and `DELETE /me/consents/:purpose`; event `UserAnonymised`. The ports are declared here and
-// implemented by PRT-01, PRT-02, POL-01, QUO-02, COM-06 and WS-07; AP-00 registers them (wiring/privacy.ts).
+// implemented by PRT-01, PRT-02, POL-01, QUO-02, COM-06, WS-05 and WS-07; AP-00 registers them (wiring/privacy.ts).
 //
 // Open (confirm):
 //  - `GET /me/export` and `DELETE /me/consents/:purpose` are not in doc 06; the export is answered

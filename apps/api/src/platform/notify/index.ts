@@ -12,6 +12,11 @@
 //    the worker through the `ContactResolver` port (IAM-01, wired by AP-00).
 //  - Domain events of doc 14 §5 are turned into notifications by the owning units through
 //    `onEvent` (they know who the recipient is); this unit only delivers.
+//  - The in-app channel is the port `InAppChannel` (doc 14 §6), WS-05's inbox, registered by
+//    AP-00: the job hands it every notification for an active user, beside its email or SMS and
+//    before them, with the first paragraph of the rendered email as its text. Every run of one
+//    job hands the same message (`jobId`, `queuedAt`), which the channel writes once. Kinds that
+//    carry a code or a link of their own (`NOT_IN_APP`) never go in-app.
 //  - The target and the code are never logged; targets are masked (behaviour 6).
 //
 // Built by AP-00 (`createNotify`), like AP-08. (confirm: factory shape)
@@ -62,6 +67,50 @@ export interface Contact {
 /** Port: IAM-01 resolves a user id to its verified contact. */
 export type ContactResolver = (userId: string) => Promise<Contact | null>;
 
+export type InAppLevel = "info" | "success" | "warning";
+
+/** What a queued notification reads as in the app. No contact and no variable beyond those of its text. */
+export interface InAppMessage {
+  userId: string;
+  kind: EmailTemplateKind;
+  level: InAppLevel;
+  /** The first paragraph of the rendered email text. */
+  text: string;
+  /** The `notify.deliver` job: every run of one job hands the same message. */
+  jobId: string;
+  /** When that job was queued (ISO 8601 UTC), the same on every run of it. */
+  queuedAt: string;
+}
+
+/**
+ * Port (doc 14 §6): the in-app channel, WS-05's inbox, registered by AP-00. Called in the worker as `system`, in a
+ * transaction of the job; it writes one notification per job however often the job runs, and nothing for a user it
+ * cannot place.
+ */
+export type InAppChannel = (trx: Db, message: InAppMessage) => Promise<void>;
+
+/** The level a kind is shown at in the app; `info` when not listed. (confirm) */
+const IN_APP_LEVELS: Partial<Record<EmailTemplateKind, InAppLevel>> = {
+  payout_paid: "success",
+  partner_kyc_verified: "success",
+  payout_reversed: "warning",
+  commission_no_rule: "warning",
+  licence_expiring: "warning",
+  factor_added: "warning",
+  factor_removed: "warning",
+};
+
+/**
+ * Kinds that never go in-app: a code or a sign-in link (doc 07 §7, WS-05 behaviour 5), an invitation to someone not
+ * yet signed in, and a quote shared with someone outside the app.
+ */
+export const NOT_IN_APP: ReadonlySet<EmailTemplateKind> = new Set<EmailTemplateKind>(["otp", "magic_link", "invite", "quote_share"]);
+
+/** The first paragraph of a rendered text (blank lines separate paragraphs). */
+function firstParagraph(text: string): string {
+  return (text.split("\n\n")[0] ?? "").trim();
+}
+
 /** A notification to one user (job payload: ids and non-PII facts only, AP-08 behaviour 2). */
 export interface NotifyMessage {
   userId: string;
@@ -86,6 +135,8 @@ export interface Notify {
   onEvent<N extends DomainEventName>(name: N, toMessages: (event: EventOf<N>, ctx: JobContext) => Promise<NotifyMessage[]>): void;
   /** Registers IAM-01's contact lookup. Once. */
   registerContactResolver(resolver: ContactResolver): void;
+  /** Registers the in-app channel (WS-05), which gets every queued notification beside its email or SMS. Once. */
+  registerInApp(channel: InAppChannel): void;
 }
 
 export interface NotifyDeps {
@@ -113,6 +164,7 @@ export function createNotify(deps: NotifyDeps): Notify {
   const log = (deps.log ?? rootLogger).child({ unit: "notify" });
   const revealCodes = config.env === "development";
   let contacts: ContactResolver | undefined;
+  let inApp: InAppChannel | undefined;
   const eventHandlers = new Set<DomainEventName>();
 
   // ---- provider selection (behaviour 1)
@@ -204,6 +256,27 @@ export function createNotify(deps: NotifyDeps): Notify {
 
   // ---- queued notifications
 
+  /**
+   * Hands the in-app copy to the channel, in a transaction of its own that commits before the email or SMS is sent:
+   * a failed send retries the job, which hands the same message again and the channel adds nothing. A template the
+   * variables do not fill gives no in-app copy; the send then decides the job's fate.
+   */
+  async function handInApp(channel: InAppChannel, message: NotifyMessage, vars: Record<string, string>, ctx: JobContext): Promise<void> {
+    if (NOT_IN_APP.has(message.kind)) return;
+    let text: string;
+    try {
+      text = firstParagraph(renderEmail(message.kind, await withSiteName(vars)).text);
+    } catch (error) {
+      if (!(error instanceof NotifyError)) throw error;
+      ctx.logger.warn("in-app copy skipped: the template was not rendered", { kind: message.kind, error_kind: error.kind });
+      return;
+    }
+    if (text === "") return;
+    const queuedAt = (ctx.createdAt ?? new Date()).toISOString();
+    const inAppMessage: InAppMessage = { userId: message.userId, kind: message.kind, level: IN_APP_LEVELS[message.kind] ?? "info", text, jobId: ctx.jobId, queuedAt };
+    await ctx.withTransaction((trx) => channel(trx, inAppMessage));
+  }
+
   async function deliver(message: NotifyMessage, ctx: JobContext): Promise<void> {
     if (contacts === undefined) {
       // No IAM-01 yet: nothing can be addressed. Completed, not retried. (confirm: interim)
@@ -213,6 +286,8 @@ export function createNotify(deps: NotifyDeps): Notify {
     const contact = await contacts(message.userId);
     const channel = message.channel ?? "email";
     const vars = message.vars ?? {};
+    // A user the resolver does not know as active gets no in-app copy either.
+    if (inApp !== undefined && contact !== null) await handInApp(inApp, message, vars, ctx);
     if (channel === "email") {
       if (contact?.email === undefined) {
         ctx.logger.info("notification skipped: user has no verified email", { kind: message.kind });
@@ -273,6 +348,11 @@ export function createNotify(deps: NotifyDeps): Notify {
     registerContactResolver(resolver) {
       if (contacts !== undefined) throw new NotifyError("provider_not_configured", "a contact resolver is already registered");
       contacts = resolver;
+    },
+
+    registerInApp(channel) {
+      if (inApp !== undefined) throw new NotifyError("provider_not_configured", "an in-app channel is already registered");
+      inApp = channel;
     },
   };
 }

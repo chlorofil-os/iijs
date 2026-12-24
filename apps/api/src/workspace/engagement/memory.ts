@@ -109,6 +109,11 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
     async insertInbox(row) {
       state.inbox.set(row.id, copy(row));
     },
+    async insertInboxOnce(row) {
+      if (state.inbox.has(row.id)) return false;
+      state.inbox.set(row.id, copy(row));
+      return true;
+    },
     async listInbox(userId, query) {
       const rows = [...state.inbox.values()].filter(
         (n) =>
@@ -244,6 +249,25 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
         )
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
         .map(copy);
+    },
+
+    async removeUserData(userId) {
+      const gone = new Set<string>();
+      for (const [id, sub] of state.push) {
+        if (sub.userId !== userId) continue;
+        state.push.delete(id);
+        gone.add(id);
+      }
+      for (const [id, channel] of state.channels) {
+        if (channel.target !== "user" || channel.ownerUserId !== userId) continue;
+        state.channels.delete(id);
+        gone.add(id);
+      }
+      // The log rows go with their subscription or channel (on delete cascade).
+      for (const [id, row] of state.deliveries) if (gone.has(row.pushSubscriptionId ?? "") || gone.has(row.channelId ?? "")) state.deliveries.delete(id);
+      for (const [id, watch] of state.watches) if (watch.userId === userId) state.watches.delete(id);
+      for (const [id, notification] of state.inbox) if (notification.recipientUserId === userId) state.inbox.delete(id);
+      if (state.preferences.has(userId)) state.preferences.set(userId, { matrix: {}, digest: "instant" });
     },
   };
 

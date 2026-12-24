@@ -14,7 +14,10 @@
 //     per enabled channel and per Web Push subscription; to `recipients.workspace` also the
 //     workspace's channels. Each attempt rewrites its delivery-log row (behaviour 2); a failure is
 //     thrown so AP-08 retries with backoff and, after the last retry, moves the job to the
-//     dead-letter queue.
+//     dead-letter queue. Both jobs run as `system`, which still sees a workspace archived by WS-07
+//     (migration 0051), so each asks the Audience: a pending notification of an archived workspace
+//     is taken and delivered to nobody, and a channel delivery from one is `skipped`
+//     (`workspace_archived`).
 //
 // Preferences (behaviour 6, the contract's NotificationPreferences, as the reference server
 // applies them): the kind × channel matrix decides each delivery (`webPush` stands for every
@@ -351,6 +354,15 @@ export function createNotifier(deps: NotifierDeps): Notifier {
     await jobs.enqueue(tx.db, channelQueue, { deliveryId: row.id }, startAfter === null ? undefined : { startAfter });
   }
 
+  /** The workspaces of `rows` archived since the rows were queued (WS-07, migration 0051). */
+  async function archivedOf(tx: EngagementTx, rows: readonly DeliveryRow[]): Promise<Set<string>> {
+    const archived = new Set<string>();
+    for (const workspaceId of new Set(rows.map((row) => row.workspaceId))) {
+      if (workspaceId !== null && (await audience.archived(tx.db, workspaceId))) archived.add(workspaceId);
+    }
+    return archived;
+  }
+
   /** Stage 2: the fan-out of one pending notification (worker, `system`). */
   async function fanOut(tx: EngagementTx, pending: PendingNotification): Promise<void> {
     const { body, workspaceId } = pending;
@@ -423,6 +435,12 @@ export function createNotifier(deps: NotifierDeps): Notifier {
           // Replaced or cancelled: the row is gone and this job does nothing.
           const pending = await tx.takePending(payload.pendingId);
           if (pending === null) return;
+          // Archived since it was posted (WS-07, migration 0051): the pending row is taken, as a cancel takes it, and
+          // nothing reaches its people or channels.
+          if (await audience.archived(tx.db, pending.workspaceId)) {
+            log.info("notification dropped: workspace archived", { workspace_id: pending.workspaceId, kind: pending.body.kind });
+            return;
+          }
           await fanOut(tx, pending);
         }),
       );
@@ -441,29 +459,39 @@ export function createNotifier(deps: NotifierDeps): Notifier {
           const delivery = await tx.getDelivery(payload.deliveryId);
           if (delivery === null) return null;
           if (delivery.pushSubscriptionId !== null) {
-            return { delivery, rows: [delivery], channel: null, sub: await tx.getPushSubscription(delivery.pushSubscriptionId) };
+            const sub = await tx.getPushSubscription(delivery.pushSubscriptionId);
+            return { delivery, rows: [delivery], channel: null, sub, archived: await archivedOf(tx, [delivery]) };
           }
           const channel = delivery.channelId === null ? null : await tx.getChannel(delivery.channelId);
           // A digest: every unsent row of the channel due by this one's window, this one included.
-          const rows = delivery.digestAt !== null && delivery.channelId !== null ? await tx.digestRows(delivery.channelId, delivery.digestAt) : [];
-          return { delivery, rows: rows.some((row) => row.id === delivery.id) ? rows : [delivery, ...rows], channel, sub: null };
+          const due = delivery.digestAt !== null && delivery.channelId !== null ? await tx.digestRows(delivery.channelId, delivery.digestAt) : [];
+          const rows = due.some((row) => row.id === delivery.id) ? due : [delivery, ...due];
+          return { delivery, rows, channel, sub: null, archived: await archivedOf(tx, rows) };
         }),
       );
       if (loaded === null) return;
-      const { delivery, rows, channel, sub } = loaded;
+      const { delivery, channel, sub, archived } = loaded;
       // Done before (a retry after a lost acknowledgement): never sent twice by this job.
       if (delivery.status === "sent" || delivery.status === "skipped" || delivery.status === "failed") return;
 
-      const writeAll = (next: (row: DeliveryRow) => DeliveryRow) =>
+      // What came from a workspace archived since it was queued (WS-07, migration 0051) is not sent; the rest of a
+      // digest still is. Those rows are settled (`skipped`) with the outcome, not before it: this job is found again
+      // by its own row, so a retry must still see that row unsent.
+      const fromArchived = (row: DeliveryRow): boolean => row.workspaceId !== null && archived.has(row.workspaceId);
+      const dropped = loaded.rows.filter(fromArchived);
+      const rows = loaded.rows.filter((row) => !fromArchived(row));
+      const writeAll = (next: (row: DeliveryRow) => DeliveryRow, settled = true) =>
         ctx.withTransaction((trx) =>
           repository.run(trx, async (tx) => {
             for (const row of rows) await tx.updateDelivery(next(row));
+            if (settled) for (const row of dropped) await tx.updateDelivery({ ...row, status: "skipped", errorKind: "workspace_archived" });
           }),
         );
       const skip = async (reason: string) => {
         await writeAll((row) => ({ ...row, status: "skipped", errorKind: reason }));
         ctx.logger.info("delivery skipped", { delivery_id: delivery.id, reason });
       };
+      if (rows.length === 0) return skip("workspace_archived");
 
       let send: () => Promise<unknown>;
       let via: string;
@@ -513,7 +541,7 @@ export function createNotifier(deps: NotifierDeps): Notifier {
         }
         const last = ctx.retryCount >= CHANNEL_RETRY.retryLimit;
         const errorKind = error instanceof NotifyError ? error.kind : "unexpected";
-        await writeAll((row) => ({ ...attempted(row), status: last ? "failed" : "retrying", errorKind }));
+        await writeAll((row) => ({ ...attempted(row), status: last ? "failed" : "retrying", errorKind }), last);
         // No target, no text in the line (AP-13 behaviour 6).
         ctx.logger.warn("delivery failed", { delivery_id: delivery.id, kind: via, error_kind: errorKind, last });
         throw error;

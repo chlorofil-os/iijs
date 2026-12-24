@@ -14,6 +14,10 @@
 //  - lets WS-07 list `connectors()` under /capabilities `notifications` (with `webPush()` as its
 //    `webPush` member) and declare the features `activity` and `notifications`,
 //  - calls `recordWrites` from the WS-01 / WS-02 writes (confirm: those units take no such hook yet).
+//
+// Apart from the Engagement, AP-00 registers on AP-13 the in-app channel (`createInAppChannel`, doc 14
+// §6 `InAppChannel`), which writes every notification AP-13 queues into the recipient's inbox, and on
+// IAM-10 the `Anonymiser` and `DataExporter` of the unit (privacy.ts).
 import { logger as rootLogger } from "../../platform/observability/index.js";
 import type { Crypto } from "../../platform/crypto/index.js";
 import type { Db } from "../../platform/db/index.js";
@@ -38,6 +42,9 @@ export type { ChannelForDelivery, ChannelKind, ChannelTransport, Connector, Conn
 export { CHANNEL_QUEUE, DELIVER_QUEUE, DEFAULT_PREFERENCES, allowed, quietUntil } from "./notifications.js";
 export type { Receipt } from "./notifications.js";
 export { workspaceAudience } from "./people.js";
+export { createInAppChannel, inAppNotificationId } from "./inapp.js";
+export type { InAppDelivery, InAppDeps, InAppInput, InAppOutcome } from "./inapp.js";
+export { ENGAGEMENT_PRIVACY_NAME, engagementAnonymiser, engagementExporter } from "./privacy.js";
 export { SubscriptionGone, encryptPushPayload, vapidAuthorization, webPushSender } from "./webpush.js";
 export type { PushPayload, PushSender, PushTarget, WebPushKeys } from "./webpush.js";
 export { createEngagementRepository } from "./repository.js";

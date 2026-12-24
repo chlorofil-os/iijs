@@ -6,7 +6,8 @@
 // active holders of the roles that share a staff workspace (the WS-07 membership columns of
 // workspace.workspaces, migration 0025), names from IAM-01. Card-level grants and redeemed links
 // (WS-04) join when that unit is built. (confirm: until then the people of a card are the people
-// of its workspace)
+// of its workspace) An archived workspace (WS-07, migration 0051) has nobody: the delivery jobs
+// ask as `system`, which still sees its row, and its owner's account is gone.
 import { sql } from "kysely";
 import { isRoleName } from "../../platform/authz/index.js";
 import type { Db } from "../../platform/db/index.js";
@@ -35,7 +36,7 @@ export function workspaceAudience(users: Pick<Users, "listUsers">): Audience {
     async people(trx: Db | null, workspaceId: string): Promise<Person[]> {
       if (trx === null) throw new Error("workspaceAudience needs the caller's transaction");
       const rows = await sql<{ owner_user_id: string | null; shared_role_names: string[] }>`
-        select owner_user_id, shared_role_names from workspace.workspaces where workspace_id = ${workspaceId}
+        select owner_user_id, shared_role_names from workspace.workspaces where workspace_id = ${workspaceId} and archived_at is null
       `.execute(trx);
       const row = rows.rows[0];
       if (row === undefined) return [];
@@ -50,6 +51,14 @@ export function workspaceAudience(users: Pick<Users, "listUsers">): Audience {
         for (const user of holders) people.push({ id: user.userId, name: user.fullName });
       }
       return directory(people);
+    },
+
+    async archived(trx: Db | null, workspaceId: string): Promise<boolean> {
+      if (trx === null) throw new Error("workspaceAudience needs the caller's transaction");
+      const rows = await sql<{ is_archived: boolean }>`
+        select archived_at is not null as is_archived from workspace.workspaces where workspace_id = ${workspaceId}
+      `.execute(trx);
+      return rows.rows[0]?.is_archived === true;
     },
   };
 }

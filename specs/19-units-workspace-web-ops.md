@@ -147,13 +147,13 @@ function redeemLink(token: string, principal: Principal | null): Promise<Grant |
 
 - **Purpose:** the contract's engagement features: activity feed, in-app and pushed notifications (with schedule), watches, the people directory, and delivery connectors.
 - **Owns:** `workspace.activity`, `workspace.notifications`, `workspace.watches`, `workspace.connectors`, `workspace.delivery_log`, Web Push subscriptions (doc 06 §2: push subscriptions belong to the contract).
-- **Public interface:** contract routes for activity, notifications, `/me/watches`, people directory, connectors *(per framework contract)*; exported `notify(input)` for domain modules through AP-13's in-app channel.
+- **Public interface:** contract routes for activity, notifications, `/me/watches`, people directory, connectors *(per framework contract)*; exported `notify(input)` for domain modules through AP-13's in-app channel; `createInAppChannel` (implements AP-13's port `InAppChannel`, doc 14 §6); implements IAM-10's `Anonymiser` and `DataExporter` (`engagementAnonymiser`, `engagementExporter`).
 - **Depends on:** WS-01, IAM-01, AP-06 (connector secrets), AP-08, AP-13 · **Used by:** AP-00
 - **Requirements:** doc 13 §2 (reminders via `workspace.notify` with `deliverAt` + `key`; connectors; watches `card.changed` / `card.deleted`), FR-M9, FR-R4 · **Phase:** P3
 
 **LLD:**
 
-- **Files:** `apps/api/src/workspace/engagement/{index.ts,activity.ts,notifications.ts,watches.ts,people.ts,connectors.ts,routes.ts}`.
+- **Files:** `apps/api/src/workspace/engagement/{index.ts,activity.ts,notifications.ts,watches.ts,people.ts,connectors.ts,routes.ts,inapp.ts,privacy.ts}`.
 
 ```ts
 interface NotifyInput { workspaceId: string; userId: string; kind: string; key?: string; deliverAt?: string; title: string; cardId?: string }
@@ -169,8 +169,11 @@ interface ConnectorDecl { kind: "whatsapp" | "sms" | "email" | "webhook"; connec
   4. The people directory lists staff users for assignee pickers from IAM-01; it returns names and roles only.
   5. Notification text follows doc 07 §7 and never carries a credential, an OTP or PII beyond the recipient's own.
   6. Preferences and quiet hours are the contract's *(per framework contract)*.
+  7. AP-13's in-app channel writes each notification AP-13 queues into the recipient's inbox, in the workspace AP-00 names (the recipient's book), once per source: the id is a UUID v7 of the instant the source was queued over a hash of the source key and the recipient. Nothing, and no error, for a recipient outside the workspace, an archived workspace or a kind turned off for `inApp` *(OQ-75)*.
+  8. A workspace archived by WS-07 receives nothing more: the delivery jobs (`system`) take its pending notifications without fan-out and settle its held channel deliveries as `skipped` (`workspace_archived`); `workspaceAudience` lists nobody for it.
+  9. IAM-10: the `Anonymiser` (in the caller's transaction, the user's own actor) removes the user's inbox, watches, user channels (their delivery log by cascade) and Web Push subscriptions and returns the preferences to the defaults; nothing is retained. The `DataExporter` gives the notifications, preferences, watches and user channels without secrets *(OQ-75)*.
 - **Errors:** connector config failing its `configSchema` → `422` with field errors.
-- **Tests:** same `key` twice leaves one pending job; cancel removes it; webhook signature verifies; delivery failure retries with backoff and lands in the dead-letter queue.
+- **Tests:** same `key` twice leaves one pending job; cancel removes it; webhook signature verifies; delivery failure retries with backoff and lands in the dead-letter queue; an in-app source handed twice leaves one inbox row; nothing is delivered from an archived workspace; deletion as the user's actor removes the user's rows and no one else's.
 
 ---
 

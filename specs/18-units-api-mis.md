@@ -352,6 +352,7 @@ listDue(tx, actor, q: { withinDays: number; partnerId?: string }): Promise<DuePo
 - **Behaviour:**
   1. Settings come from `platform.settings` (`renewals.reminders`): enabled flag, offsets (default 45/30/15/7 days before `policy_end_on`), channels.
   *Built (2026-12-22): one job a day, `renewals.remind` at 09:00 IST, looks up the booked policies whose end date is exactly an offset away and queues their messages in the same transaction. It replaces rules 2, 3 and 7: nothing is scheduled per policy, so edits, cancellations and changed offsets need no rescheduling.*
+  *Built (2026-12-24): a reminder day on which no worker ran is made up for: the job also takes a policy whose latest reminder day passed up to three days ago (never after its end date), and skips one reminded since the start (IST) of that day, so each day reminds once whether it ran on time or late (OQ-78).*
 
   2. `onPolicyBooked`: for each offset whose send date (IST) is in the future, schedule `renewals.remind` with the singleton key `renewal:<policyId>:<offset>` (AP-08), so a redelivered event schedules nothing twice.
   3. `onPolicyEdited` with a changed end date and `onPolicyCancelled`: cancel the keyed jobs; the edit case then reschedules.

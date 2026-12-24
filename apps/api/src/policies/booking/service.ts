@@ -300,9 +300,16 @@ export function createBooking({ partners, events }: { partners: Partners; events
 
     holderOf: (trx: Db, policy: Pick<PolicyRow, "policyholder_id">) => getPolicyholder(trx, policy.policyholder_id),
 
-    async endingIn(trx: Db, days: readonly number[]) {
-      return trx.selectFrom("policies.renewal_states as s").innerJoin("policies.policies as p", "p.policy_id", "s.policy_id").select(["p.policy_id", "p.partner_id", "p.insurer_policy_number", "p.policy_end_on"]).where("s.state", "in", ["due", "quoted"])
-        .where(sql<boolean>`p.policy_end_on - (now() at time zone 'Asia/Kolkata')::date = any (${days}::int[])`).orderBy("p.policy_id").execute();
+    /**
+     * Policies whose renewal is open and whose reminder day has come: `days` before the end, or up to `lateDays` days after that day,
+     * so that a day without a worker is made up for. `reminder_on` is the latest of those days (IST date); one reminder covers it.
+     */
+    async endingIn(trx: Db, days: readonly number[], lateDays: number) {
+      const left = sql<number>`(p.policy_end_on - (now() at time zone 'Asia/Kolkata')::date)`;
+      const reminderOn = sql<string | null>`(select (p.policy_end_on - min(d))::text from unnest(${days}::int[]) as d where d - ${left} between 0 and ${lateDays}::int and ${left} >= 0)`;
+      return trx.selectFrom("policies.renewal_states as s").innerJoin("policies.policies as p", "p.policy_id", "s.policy_id")
+        .select(["p.policy_id", "p.partner_id", "p.insurer_policy_number", "p.policy_end_on", reminderOn.as("reminder_on")]).where("s.state", "in", ["due", "quoted"])
+        .where(reminderOn, "is not", null).orderBy("p.policy_id").execute();
     },
 
     /** The user who booked the policy (AP-00: a partner is not told of a policy they booked themselves). */

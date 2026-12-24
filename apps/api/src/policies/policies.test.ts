@@ -398,11 +398,12 @@ describe("importing a file", () => {
 });
 
 describe("renewal reminders", () => {
-  it("reminds the partner on the chosen days only, never of a cancelled policy, and not while switched off", async () => {
+  it("reminds the partner on the chosen days, or up to three days late, once, never of a cancelled policy, and not while switched off", async () => {
     const { id, userId } = await partner();
     const day = (days: number) => new Date(Date.now() + 5.5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
     const ending = async (days: number) => (await book(ops, policy(id, { policy_start_on: "2026-01-01", policy_end_on: day(days) }))).insurer_policy_number;
-    const [due, , cancelled] = [await ending(30), await ending(29), await ending(7)];
+    // Reminder days are 30 and 7 before the end: 27 is three days after the first, 5 two after the second; 26 is a day too late, 31 not yet.
+    const [due, late, , , missed, cancelled] = [await ending(30), await ending(27), await ending(26), await ending(31), await ending(5), await ending(7)];
     await sqlAs(`update policies.policies set status = 'cancelled', cancelled_on = '2026-06-01' where insurer_policy_number = '${cancelled}'`);
     const mine = () => reminded.filter((message) => message.userId === userId).map((message) => message.vars);
     remind = false;
@@ -410,9 +411,10 @@ describe("renewal reminders", () => {
     expect(mine()).toEqual([]);
     remind = true;
     await renewals.handler({}, ctx);
-    expect(mine()).toEqual([{ policy_reference: due, due_on: day(30) }]);
+    expect(mine()).toHaveLength(3);
+    expect(mine()).toEqual(expect.arrayContaining([{ policy_reference: due, due_on: day(30) }, { policy_reference: late, due_on: day(27) }, { policy_reference: missed, due_on: day(5) }]));
     await renewals.handler({}, ctx);
-    expect(mine()).toHaveLength(1);
+    expect(mine()).toHaveLength(3);
   });
 });
 

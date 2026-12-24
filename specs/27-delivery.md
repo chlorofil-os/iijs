@@ -78,7 +78,7 @@ Open:
 - [ ] With a tax adviser: whether a payout that is sent again may stand on a new tax invoice, as it does now.
 - [x] A partner statement as XLSX, CSV and PDF; the PDF, up to 2 000 entries, is printed by the worker for the request and not kept: a file no request took is deleted a minute after the request stopped waiting (OQ-76).
 - [ ] A bank file for payouts: the bank format is not decided.
-- [ ] A renewal reminder is lost if no worker runs on its day.
+- [x] A renewal reminder whose day passed without a worker goes out on one of the next three days, once (OQ-78).
 - [x] Cut and pay: what a partner kept on a cancelled policy becomes a recoverable, unpaid TDS and clawbacks are taken off the next payouts or flagged as owed by the partner (`mis.cut_and_pay_config.offset_mode`), and booking checks the partners allowed it and their caps (`mis.cut_and_pay_partners`, empty by default). Migration 0045, OQ-72.
 - [ ] Cut and pay stays switched off until counsel advises (OQ-40). Recoveries carry no commission (taxable value 0); the payout document and the statement name them ("Cut-and-pay recovery"), and the Commission card lists what cut and pay left owing, where finance records a receivable paid in another system (OQ-77).
 - [ ] Inactive partners cannot sign in, so `inactive_statement_access` has no effect yet.

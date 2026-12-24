@@ -1,4 +1,4 @@
-// WS-04 share against the migrated dev database (specs/19 "## WS-04" Tests; migration 0047). It
+// WS-04 share against the migrated dev database (specs/19 "## WS-04" Tests; migration 0049). It
 // runs in the dev box as calc_app, never on a host. Every test has its own workspaces and users
 // (user ids are referenced by id only, so random ids serve).
 //

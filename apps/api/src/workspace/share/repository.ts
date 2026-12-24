@@ -1,5 +1,5 @@
 // WS-04 share: the PostgreSQL ShareRepository over `workspace.grants` and `workspace.links`
-// (migration 0047), through AP-02 only (specs/14 §2 rule 6). Every call is one transaction as the
+// (migration 0049), through AP-02 only (specs/14 §2 rule 6). Every call is one transaction as the
 // repository's actor; a call made inside a WS-01 transaction of the same actor joins it (AP-02
 // nested calls). Row level security scopes what an actor sees: the grants it holds and those of
 // the workspaces it reaches. Redemption goes through the SECURITY DEFINER function

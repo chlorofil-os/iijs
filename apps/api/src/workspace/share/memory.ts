@@ -1,5 +1,5 @@
 // WS-04 share: an in-memory ShareRepository, the double the handler tests run against (no
-// database). It keeps the semantics of the PostgreSQL repository (migration 0047): one direct
+// database). It keeps the semantics of the PostgreSQL repository (migration 0049): one direct
 // grant per card and user, one grant per link and user, a link's grants live only while the link
 // does, links are revoked rather than deleted. It knows no workspace kinds, so the board rule of
 // workspace.redeem_link is the database's alone.

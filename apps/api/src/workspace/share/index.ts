@@ -1,5 +1,5 @@
 // WS-04 share: public interface (specs/19 "## WS-04"). Grants of a role on a card subtree and
-// link tokens that give the viewer role (workspace.grants, workspace.links, migration 0047):
+// link tokens that give the viewer role (workspace.grants, workspace.links, migration 0049):
 //  - the L4 handlers of the ChloroFilOS contract (createShareHandlers), mounted by AP-00;
 //  - `hasAccess` and `cardsHeld` on the Share AP-00 builds (createShare): AP-00 fills WS-01's
 //    WorkspaceAccess port with them, so WS-01 never imports this unit; `workspacesGranted` feeds

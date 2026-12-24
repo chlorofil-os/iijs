@@ -1,4 +1,4 @@
--- 0047_workspace_share.sql
+-- 0049_workspace_share.sql
 -- Workspace sharing, WS-04 (specs/19 "## WS-04", doc 13 §2 "Sharing a quote", contract L4): grants of a
 -- role on a card subtree to a user, and link tokens that give the viewer role to whoever redeems them.
 --

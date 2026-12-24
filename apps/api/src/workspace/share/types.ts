@@ -1,5 +1,5 @@
 // WS-04 share: the types of grants and link tokens and the repository port over
-// `workspace.grants` and `workspace.links` (migration 0047; specs/19 "## WS-04" LLD).
+// `workspace.grants` and `workspace.links` (migration 0049; specs/19 "## WS-04" LLD).
 import type { Actor } from "../../platform/db/index.js";
 import type { Role } from "../http.js";
 

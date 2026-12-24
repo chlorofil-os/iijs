@@ -2346,6 +2346,49 @@ export interface TariffThirdPartyAmounts {
   vehicle_class_code: string;
 }
 
+export interface WorkspaceActivity {
+  /**
+   * Primary key: server-minted UUID v7 of the entry (contract ActivityEntry.id, also the page cursor).
+   */
+  activity_id: string;
+  /**
+   * Contract ActivityActor.kind from the write's meta.caller: user, assistant, external, app (iframe or card caller) or system.
+   */
+  actor_kind: string;
+  /**
+   * User who wrote (iam.users.user_id, by id only); NULL for the server's own writes (actor kind system).
+   */
+  actor_user_id: string | null;
+  /**
+   * meta.auditId of the write: the writing device's audit entry id, opaque client text; the entry is undoable when set.
+   */
+  audit_entry_id: string | null;
+  /**
+   * Card ids the writes touched (root or a UUID), at most 100, in write order; cut to the readable ones when listed.
+   */
+  card_ids: string[];
+  /**
+   * UTC instant the writes were applied (contract ActivityEntry.at).
+   */
+  occurred_at: Generated<string>;
+  /**
+   * Contract ActivityEntry.operation: create, update, move, delete, or replace for a whole-document PUT or an import; update when the writes mix kinds.
+   */
+  operation: string;
+  /**
+   * Server wording of the entry: a verb and up to three card titles; names no person.
+   */
+  summary: string;
+  /**
+   * meta.tool of the write: the client registry tool that made it; NULL without meta.
+   */
+  tool_name: string | null;
+  /**
+   * Workspace written to (workspace.workspaces); the entries go with the workspace.
+   */
+  workspace_id: string;
+}
+
 export interface WorkspaceCards {
   /**
    * Contract Binned {bin, from, index, at} of a card in the trash or an archive; NULL otherwise.
@@ -2405,6 +2448,53 @@ export interface WorkspaceCards {
   workspace_id: string;
 }
 
+export interface WorkspaceConnectors {
+  /**
+   * Connector config as validated by its configSchema, without the secret fields (returned to the client).
+   */
+  config: Json;
+  /**
+   * Primary key: server-minted UUID v7 (contract Channel.id).
+   */
+  connector_id: string;
+  /**
+   * Connector kind the channel was created from: webhook, whatsapp, sms or email (contract ConnectorKindName).
+   */
+  connector_kind: string;
+  /**
+   * UTC instant the channel was created.
+   */
+  created_at: Generated<string>;
+  /**
+   * False when the user disabled the channel: nothing is delivered through it.
+   */
+  is_enabled: Generated<boolean>;
+  /**
+   * User who created the channel (iam.users.user_id, by id only); the owner of a user channel.
+   */
+  owner_user_id: string;
+  /**
+   * The connector's secret config fields (such as a webhook signing secret) as JSON, AP-06 envelope-encrypted; never returned; NULL when there are none.
+   */
+  secret_config_encrypted: Buffer | null;
+  /**
+   * Contract Channel.status: active, pending or error.
+   */
+  status: Generated<string>;
+  /**
+   * user for a user's own channel, workspace for a channel of the workspace.
+   */
+  target: string;
+  /**
+   * Display title of the channel, 1 to 100 characters.
+   */
+  title: string;
+  /**
+   * Workspace of a workspace channel (workspace.workspaces), NULL for a user channel; goes with the workspace.
+   */
+  workspace_id: string | null;
+}
+
 export interface WorkspaceDeletedWorkspaces {
   /**
    * UTC instant the workspace was deleted; set by the database default.
@@ -2420,9 +2510,80 @@ export interface WorkspaceDeletedWorkspaces {
   workspace_id: string;
 }
 
+export interface WorkspaceDeliveryLog {
+  /**
+   * Number of attempts made so far.
+   */
+  attempt_count: Generated<number>;
+  /**
+   * Card the notification is about (root or a UUID), or NULL.
+   */
+  card_id: string | null;
+  /**
+   * Channel delivered through (workspace.connectors); the log rows go with the channel. NULL for a Web Push delivery.
+   */
+  connector_id: string | null;
+  /**
+   * UTC instant the delivery was queued.
+   */
+  created_at: Generated<string>;
+  /**
+   * Primary key: server-minted UUID v7; the AP-08 delivery job carries only this id.
+   */
+  delivery_id: string;
+  /**
+   * hourly or daily: the row waits in its channel's digest (contract NotificationPreferences.digest); NULL for an instant delivery.
+   */
+  digest: string | null;
+  /**
+   * UTC instant the digest holding the row is sent; every unsent row of the channel due by then goes out as one delivery. NULL for an instant delivery.
+   */
+  digest_at: string | null;
+  /**
+   * Kind of the last failure (AP-13 NotifyError kind, unexpected, or why it was skipped); NULL when sent.
+   */
+  error_kind: string | null;
+  /**
+   * True for a channel test delivery (contract testChannel), sent even to a disabled channel.
+   */
+  is_test: boolean;
+  /**
+   * UTC instant of the last attempt; NULL before the first.
+   */
+  last_attempt_at: string | null;
+  /**
+   * Contract NotificationLevel sent.
+   */
+  level: string;
+  /**
+   * Inbox notification it mirrors (workspace.notifications, by id only); NULL for a workspace channel, a channel test or a kind kept out of the inbox.
+   */
+  notification_id: string | null;
+  /**
+   * Contract NotificationKind sent; test for a channel test.
+   */
+  notification_kind: string;
+  /**
+   * Text sent through the channel.
+   */
+  notification_text: string;
+  /**
+   * Browser subscription a Web Push delivery goes to (workspace.push_subscriptions); the rows go with the subscription. NULL for a channel delivery.
+   */
+  push_subscription_id: string | null;
+  /**
+   * pending (queued), retrying (an attempt failed, AP-08 retries), sent, failed (the last retry failed, the job is in the dead-letter queue) or skipped (channel removed, disabled or without a transport).
+   */
+  status: string;
+  /**
+   * Workspace the notification came from (workspace.workspaces); NULL for a test of a user channel.
+   */
+  workspace_id: string | null;
+}
+
 export interface WorkspaceGrants {
   /**
-   * Role held on the subtree: viewer, editor or owner (contract Role). Updatable: a grant to the same user on the same card replaces the role.
+   * Role held on the subtree: viewer, editor or owner (contract Role). Updatable: a grant to the same user on the same card replaces the role, and created_by_user_id with it.
    */
   access_role: string;
   /**
@@ -2434,7 +2595,7 @@ export interface WorkspaceGrants {
    */
   created_at: Generated<string>;
   /**
-   * User (iam.users.user_id, by id only) who granted the role: the owner who shared, or the creator of the redeemed link.
+   * User (iam.users.user_id, by id only) who granted the current role: the owner who shared or last changed it, or the creator of the redeemed link. The revocation on UserDisabled and UserAnonymised goes by it.
    */
   created_by_user_id: string;
   /**
@@ -2517,6 +2678,170 @@ export interface WorkspaceMutations {
   workspace_id: string;
 }
 
+export interface WorkspaceNotificationPreferences {
+  /**
+   * Contract digest: instant, or hourly or daily batching of the user's channel deliveries (one delivery per channel at the next full hour or midnight in the quiet-hours zone, else UTC).
+   */
+  digest: string;
+  /**
+   * Contract matrix: kind (or * for the default) to channel (a channel id, inApp or webPush) to on or off; absent entries are on.
+   */
+  preference_matrix: Json;
+  /**
+   * End of quiet hours as HH:MM local time; a start after the end spans midnight, equal times are no quiet hours.
+   */
+  quiet_hours_end: string | null;
+  /**
+   * Start of quiet hours as HH:MM local time in quiet_hours_time_zone; NULL without quiet hours.
+   */
+  quiet_hours_start: string | null;
+  /**
+   * IANA time zone of the quiet hours; an unknown zone counts as UTC.
+   */
+  quiet_hours_time_zone: string | null;
+  /**
+   * UTC instant the preferences were last replaced.
+   */
+  updated_at: Generated<string>;
+  /**
+   * Primary key: user the preferences belong to (iam.users.user_id, by id only).
+   */
+  user_id: string;
+}
+
+export interface WorkspaceNotifications {
+  /**
+   * Contract NotificationAction the client offers, or NULL.
+   */
+  action: Json | null;
+  /**
+   * User who sent it (iam.users.user_id, by id only); NULL for the server's own kinds.
+   */
+  actor_user_id: string | null;
+  /**
+   * Card it is about (root or a UUID), or NULL.
+   */
+  card_id: string | null;
+  /**
+   * UTC instant it entered the inbox.
+   */
+  created_at: Generated<string>;
+  /**
+   * Contract NotificationLevel: info, success, warning or error.
+   */
+  level: string;
+  /**
+   * Primary key: server-minted UUID v7 (contract Notification.id, also the page cursor).
+   */
+  notification_id: string;
+  /**
+   * Contract NotificationKind of the notification.
+   */
+  notification_kind: string;
+  /**
+   * Text of the notification, 1 to 500 characters.
+   */
+  notification_text: string;
+  /**
+   * UTC instant the recipient marked it read; NULL while unread.
+   */
+  read_at: string | null;
+  /**
+   * User whose inbox holds it (iam.users.user_id, by id only).
+   */
+  recipient_user_id: string;
+  /**
+   * Workspace it came from (workspace.workspaces); the notifications go with the workspace.
+   */
+  workspace_id: string;
+}
+
+export interface WorkspacePushSubscriptions {
+  /**
+   * Authentication secret of the subscription (PushSubscription keys.auth), AP-06 envelope-encrypted; read only to encrypt a push.
+   */
+  auth_key_encrypted: Buffer;
+  /**
+   * UTC instant the subscription was first registered.
+   */
+  created_at: Generated<string>;
+  /**
+   * Push service endpoint URL of the subscription (PushSubscription.endpoint).
+   */
+  endpoint: string;
+  /**
+   * UTC instant the subscription expires (PushSubscription.expirationTime), or NULL.
+   */
+  expires_at: string | null;
+  /**
+   * Public P-256 key of the browser (PushSubscription keys.p256dh), base64url.
+   */
+  p256dh_key: string;
+  /**
+   * Primary key: server-minted UUID v7, kept when the same endpoint registers again.
+   */
+  push_subscription_id: string;
+  /**
+   * User whose browser subscribed (iam.users.user_id, by id only).
+   */
+  user_id: string;
+}
+
+export interface WorkspaceScheduledNotifications {
+  /**
+   * Contract NotificationAction (label, tool, args) the recipient's client offers, stored as received; NULL without one.
+   */
+  action: Json | null;
+  /**
+   * Card the notification is about (root or a UUID), or NULL.
+   */
+  card_id: string | null;
+  /**
+   * UTC instant it was posted.
+   */
+  created_at: Generated<string>;
+  /**
+   * User who posted it (iam.users.user_id, by id only); NULL for the server's own kinds (domain notify, watches).
+   */
+  created_by_user_id: string | null;
+  /**
+   * UTC instant of delivery (contract deliverAt); the time of posting for an immediate one.
+   */
+  deliver_at: string;
+  /**
+   * True when it was posted for a later deliverAt (listed by listScheduledNotifications, cancellable); false for one delivered at once.
+   */
+  is_scheduled: boolean;
+  /**
+   * Contract NotificationLevel: info, success, warning or error.
+   */
+  level: string;
+  /**
+   * Contract NotificationKind: dotted lower-case name such as card.changed or an application kind.
+   */
+  notification_kind: string;
+  /**
+   * Text shown to each recipient, 1 to 500 characters; never a credential, an OTP or another person's data (behaviour 5).
+   */
+  notification_text: string;
+  /**
+   * Contract NotificationRecipients as posted: principals (user ids) and or workspace true.
+   */
+  recipients: Json;
+  /**
+   * Contract ScheduleKey: application-chosen name of a pending scheduled notification; posting it again replaces the row; NULL for an unkeyed or immediate one.
+   */
+  schedule_key: string | null;
+  /**
+   * Primary key: server-minted UUID v7; the AP-08 job carries only this id (contract ScheduledNotification.id).
+   */
+  scheduled_notification_id: string;
+  /**
+   * Workspace the notification belongs to (workspace.workspaces); pending ones go with the workspace.
+   */
+  workspace_id: string;
+}
+
 export interface WorkspaceStreamTickets {
   /**
    * UTC instant after which the ticket opens nothing (issued_at plus STREAM_TICKET_SECONDS).
@@ -2559,6 +2884,33 @@ export interface WorkspaceTombstones {
   revision: Int8;
   /**
    * Workspace the deleted card belonged to (workspace.workspaces); the rows go with the workspace.
+   */
+  workspace_id: string;
+}
+
+export interface WorkspaceWatches {
+  /**
+   * Watched card (root or a UUID).
+   */
+  card_id: string;
+  /**
+   * UTC instant the watch was created.
+   */
+  created_at: Generated<string>;
+  /**
+   * True when every card under the watched one is followed too (contract Watch.subtree).
+   */
+  is_subtree: boolean;
+  /**
+   * User who watches (iam.users.user_id, by id only).
+   */
+  user_id: string;
+  /**
+   * Primary key: server-minted UUID v7 (contract Watch.id, also the page cursor).
+   */
+  watch_id: string;
+  /**
+   * Workspace of the watched card (workspace.workspaces); the watches go with the workspace.
    */
   workspace_id: string;
 }
@@ -2670,12 +3022,20 @@ export interface DB {
   "tariff.parameters": TariffParameters;
   "tariff.tax_rules": TariffTaxRules;
   "tariff.third_party_amounts": TariffThirdPartyAmounts;
+  "workspace.activity": WorkspaceActivity;
   "workspace.cards": WorkspaceCards;
+  "workspace.connectors": WorkspaceConnectors;
   "workspace.deleted_workspaces": WorkspaceDeletedWorkspaces;
+  "workspace.delivery_log": WorkspaceDeliveryLog;
   "workspace.grants": WorkspaceGrants;
   "workspace.links": WorkspaceLinks;
   "workspace.mutations": WorkspaceMutations;
+  "workspace.notification_preferences": WorkspaceNotificationPreferences;
+  "workspace.notifications": WorkspaceNotifications;
+  "workspace.push_subscriptions": WorkspacePushSubscriptions;
+  "workspace.scheduled_notifications": WorkspaceScheduledNotifications;
   "workspace.stream_tickets": WorkspaceStreamTickets;
   "workspace.tombstones": WorkspaceTombstones;
+  "workspace.watches": WorkspaceWatches;
   "workspace.workspaces": WorkspaceWorkspaces;
 }

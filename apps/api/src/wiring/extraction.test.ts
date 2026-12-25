@@ -222,12 +222,12 @@ describe("POL-04 policy extraction, end to end with a stub sidecar and model", (
   it("reads a stored, scanned policy file into a draft from masked text only", async () => {
     const documentId = await policyFile();
     pages = { status: 200, body: { pages: [
-      { text: `${insurer.insurer_name}\nPolicy No OG-26-1801-0001\nPeriod 01/12/2026 to 30/11/2027\nInsured Asha Rao, PAN ${PAN}, Aadhaar ${AADHAAR}` },
+      { text: `${insurer.insurer_name}\nPolicy No OG-26-1801-0001 (ref 2301003112345678)\nMobile 9876543210\nPeriod 01/12/2026 to 30/11/2027\nInsured Asha Rao, PAN ${PAN}, Aadhaar ${AADHAAR}` },
       { text: "Net Premium Rs. 10,000.75\nOD 7,000.50  TP 3,000.25\nNominee: Ravi Kumar (Son)" },
     ] } };
     modelAnswer = { status: 200, text: answerWith({ insurer_name: insurer.insurer_name, insurer_policy_number: "OG-26-1801-0001", line_of_business: "Motor", policy_start_on: "01/12/2026",
       policy_end_on: "30/11/2027", net_premium_amount: "Rs. 10,000.75", own_damage_premium_amount: "7,000.50", third_party_premium_amount: "3,000.25", cover_type: "Package",
-      policyholder_name: `Asha Rao ${PAN}` }) };
+      policyholder_name: `Asha Rao ${PAN}`, policyholder_mobile: "98765 43210" }) };
     const { jobId, answer } = await extract(documentId);
 
     expect(answer.statusCode, answer.body).toBe(200);
@@ -236,7 +236,7 @@ describe("POL-04 policy extraction, end to end with a stub sidecar and model", (
     expect(draft).toMatchObject({
       insurer_slug: { value: insurer.slug, confidence: "0.90", source_page: 1 }, insurer_policy_number: { value: "OG-26-1801-0001" }, line_of_business: { value: "motor" },
       policy_start_on: { value: "2026-12-01" }, policy_end_on: { value: "2027-11-30" }, net_premium_amount: { value: "10000.75" }, motor: { cover_type: { value: "comprehensive" } },
-      policyholder: { full_name: { confidence: "0.00" } },
+      policyholder: { full_name: { confidence: "0.00" }, mobile_number: { value: "9876543210" } },
     });
     expect(draft.policyholder.full_name.value).toBeUndefined();
     // The sidecar got the stored file; the model got text blocks only, masked.
@@ -245,8 +245,9 @@ describe("POL-04 policy extraction, end to end with a stub sidecar and model", (
     expect(sent.model).toBe("fixture-capable");
     expect(sent.messages[0]?.content.every((block) => block.type === "text")).toBe(true);
     for (const secret of [PAN, AADHAAR, "Ravi Kumar", "JVBER"]) expect(modelBodies[0]).not.toContain(secret);
+    for (const kept of ["OG-26-1801-0001", "2301003112345678", "9876543210", "Asha Rao"]) expect(modelBodies[0]).toContain(kept);
     // Logs and the audit row hold counts, never a value of the draft.
-    expect(JSON.stringify(lines)).not.toMatch(/OG-26-1801-0001|Asha Rao|10000\.75/);
+    expect(JSON.stringify(lines)).not.toMatch(/OG-26-1801-0001|Asha Rao|10000\.75|9876543210/);
     expect(lines.find((line) => line.msg === "policy extraction finished")?.fields).toMatchObject({ outcome: "draft" });
     const audited = await system<{ rows: { action_name: string }[] }>((trx) => sql`select action_name from platform.audit_log where entity_id = ${jobId} order by action_name`.execute(trx));
     expect(audited.rows.map((row) => row.action_name)).toEqual(["policy.extracted", "policy.extraction_requested"]);

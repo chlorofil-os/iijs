@@ -5,7 +5,8 @@
 //  2. Limits per call (timeout, max output tokens) and per-user, global and daily token caps:
 //     tiers.ts, all (confirm). The timeout is one deadline over the whole call (retries and the
 //     streamed body included), not the SDK's request timeout, which stops at the response headers.
-//  3. PII minimisation before sending (redact.ts); raw KYC is never sent. complete() and stream()
+//  3. PII minimisation before sending (redact.ts); raw KYC is never sent. A document that passed the
+//     prepareDocument gate is masked by the gate alone (POL-04), not again here. complete() and stream()
 //     refuse a document, image or file block: a document is sent only by extractStructured, behind
 //     the prepareDocument gate (processing approval for AI-1 / OQ-47, masking). The AI-1 flag is an
 //     AP-11 setting the gate checks; this unit has no business flags.
@@ -23,7 +24,7 @@ import { z } from "zod";
 import type { Config } from "../config/index.js";
 import { logger as rootLogger } from "../observability/index.js";
 import type { Logger } from "../observability/index.js";
-import { lastUserText, preview, redactMessages, redactText, unmaskableBlock } from "./redact.js";
+import { lastUserText, preview, redactMessages, unmaskableBlock } from "./redact.js";
 import { CAPS, Limiter, TIER_LIMITS, modelFor } from "./tiers.js";
 import type { CapViolation, Tier } from "./tiers.js";
 
@@ -376,7 +377,10 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
       const content: Anthropic.ContentBlockParam[] = parts.map((part): Anthropic.ContentBlockParam => {
         switch (part.kind) {
           case "text":
-            return { type: "text", text: redactText(part.text) };
+            // Sent as the gate returned it: the gate's masking (POL-04 masking.ts) is the authority for what may
+            // leave for extraction, and a second pass of the generic patterns would take the policy number and
+            // the mobile the draft needs. Logs stay masked (previews). (confirm, OQ-94)
+            return { type: "text", text: part.text };
           case "pdf":
             return { type: "document", source: { type: "base64", media_type: "application/pdf", data: part.base64 } };
           case "image":

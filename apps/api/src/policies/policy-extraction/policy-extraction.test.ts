@@ -193,7 +193,7 @@ const config = { llm: { driver: "claude", apiKey: new Secret("fixture-key"), mod
 const answer = JSON.stringify({ value: output({ insurer_policy_number: "POL-77" }), confidence: [{ field: "insurer_policy_number", confidence: 0.7 }] });
 
 describe("the document gate", () => {
-  const page = `Policy No POL-77\nInsured PAN ${PAN}, Aadhaar ${AADHAAR}\nBank A/c 001234567890 IFSC ${IFSC}\nNominee: Ravi Kumar (Son)`;
+  const page = `Policy No POL-77 / 2301003112345678\nInsured Asha Rao, Mobile 9876543210, Reg OD02AB1234\nInsured PAN ${PAN}, Aadhaar ${AADHAAR}\nBank A/c 001234567890 IFSC ${IFSC}\nNominee: Ravi Kumar (Son)`;
   const reader = (text: unknown): Pdfprep & { received: Uint8Array[] } => {
     const received: Uint8Array[] = [];
     return { received, extract: async (bytes) => { received.push(bytes); return [{ text: text as string }]; } };
@@ -213,6 +213,9 @@ describe("the document gate", () => {
     expect(blocks.every((block) => block.type === "text")).toBe(true);
     expect(blocks[0]?.text).toMatch(/^Page 1:\nPolicy No POL-77/);
     for (const secret of [PAN, AADHAAR, IFSC, "001234567890", "Ravi Kumar"]) expect(model.sent[0]).not.toContain(secret);
+    // POL-04's masking is the authority: what the draft needs is not masked again by AP-19.
+    for (const kept of ["2301003112345678", "9876543210", "Asha Rao", "OD02AB1234"]) expect(model.sent[0]).toContain(kept);
+    expect(JSON.stringify(lines)).not.toMatch(/2301003112345678|9876543210/);
     expect(JSON.stringify(lines)).not.toContain("POL-77");
     expect(lines.find((line) => line.msg === "policy document prepared")?.fields).toMatchObject({ pages: 1, masked_identifiers: 5 });
   });

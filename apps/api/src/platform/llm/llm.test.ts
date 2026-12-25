@@ -452,13 +452,21 @@ describe("extractStructured", () => {
     expect(blocks[0]).toMatchObject({ type: "document", source: { type: "base64", media_type: "application/pdf" } });
   });
 
-  it("masks the text parts before extraction", async () => {
-    const { llm, sent } = setup([{ text: validOutput }], { prepareDocument: approved });
-    await llm.extractStructured(policySchema, document(), "fast");
+  it("sends the text parts as the gate returned them: the gate's masking is the authority", async () => {
+    const masking = async (input: DocumentInput): Promise<DocumentPart[]> =>
+      input.parts.map((part) => (part.kind === "text" ? { kind: "text", text: part.text.replace(EMAIL, "[email]") } : part));
+    const { llm, sent, lines } = setup([{ text: validOutput }], { prepareDocument: masking });
+    await llm.extractStructured(policySchema, document({ previews: false }), "fast");
     const body = JSON.stringify(sent[0]?.body);
-    expect(body).not.toContain(MOBILE);
+    expect(body).toContain(`Proposer mobile ${MOBILE}`);
     expect(body).not.toContain(EMAIL);
-    expect(body).toContain("Proposer mobile");
+    expect(JSON.stringify(lines)).not.toContain(MOBILE);
+  });
+
+  it("still masks the text of a call outside the gate", async () => {
+    const { llm, sent } = setup([{ text: "ok" }]);
+    await llm.complete(request({ messages: [{ role: "user", content: `Proposer mobile ${MOBILE}` }] }));
+    expect(JSON.stringify(sent[0]?.body)).not.toContain(MOBILE);
   });
 
   it("rejects a schema-invalid output as a typed result, not an exception, and logs the paths only", async () => {

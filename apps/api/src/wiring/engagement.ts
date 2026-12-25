@@ -13,7 +13,7 @@
 // activity yet (`recordWrites` has no caller), so the feed and the card watches stay empty. The
 // per-user stream (`GET /me/stream`) has no unit (doc 11 OQ-82).
 import type { Config } from "../platform/config/index.js";
-import type { Db } from "../platform/db/index.js";
+import type { Database } from "../platform/db/index.js";
 import type { Users } from "../iam/users/index.js";
 import type { WorkspaceAccess, WorkspaceRepository } from "../workspace/store/index.js";
 import { createEngagement, createEngagementRepository, workspaceAudience } from "../workspace/engagement/index.js";
@@ -27,7 +27,7 @@ export function webPushKeys(config: Config): WebPushKeys | undefined {
   return keys === undefined ? undefined : { publicKey: keys.publicKey, privateKey: keys.privateKey.reveal(), subject: keys.subject };
 }
 
-export function buildEngagement(config: Config, db: Db, platform: PlatformUnits, units: {
+export function buildEngagement(config: Config, db: Database, platform: PlatformUnits, units: {
   store: WorkspaceRepository;
   access: WorkspaceAccess;
   users: Pick<Users, "listUsers">;

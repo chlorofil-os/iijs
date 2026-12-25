@@ -305,6 +305,7 @@ describe("the authentication actor cannot grant roles (behaviour 4)", () => {
 
   it("leaves role changes to super_admin, audited with before and after", async () => {
     const user = await addUser(["agent"]);
+    published.length = 0;
     const changed = await as(staff(), (trx) => users.setRoles(trx, user.userId, ["partner", "agent"]));
     expect(changed.roles).toEqual(["agent", "partner"]);
     const audited = await system((trx) =>
@@ -313,6 +314,10 @@ describe("the authentication actor cannot grant roles (behaviour 4)", () => {
     );
     expect(audited).toHaveLength(1);
     expect(JSON.parse(audited[0]?.changes ?? "{}")).toMatchObject({ roles: { old: ["agent"], new: ["agent", "partner"] } });
+    // WS-04 ends the grants of someone who lost their last staff role (OQ-88); setting the same roles again tells no one.
+    expect(published).toEqual([{ name: "UserRolesChanged", userId: user.userId }]);
+    await as(staff(), (trx) => users.setRoles(trx, user.userId, ["agent", "partner"]));
+    expect(published).toHaveLength(1);
   });
 
   it.each([

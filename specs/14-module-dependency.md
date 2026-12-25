@@ -327,6 +327,7 @@ An event is the only way a lower unit causes work in a higher one. The publisher
 | `QuoteSaved` | QUO-02 | QUO-03 | render the quote PDF |
 | `RateCardPublished`, `GuidelinePublished`, `InsurerOverridePublished` | TAR-01, TAR-02, TAR-03 | TAR-04 | drop the bundle cache. A job reaches one worker only, so the cache does not rely on it: every node re-reads the three published checksums for the date (one indexed query, at most once every few seconds) and rebuilds when they differ; the event only shortens the wait |
 | `UserDisabled` | IAM-01 | IAM-04, WS-04 | revoke sessions and grants |
+| `UserRolesChanged` | IAM-01 | WS-04 | end the grants to a user who holds no staff role any more (OQ-88) |
 | `UserAnonymised` | IAM-10 | IAM-04, WS-04 | revoke sessions and grants (the modules' own PII is handled through the `Anonymiser` port, not this event) |
 | `DocumentScanned` | AP-10 | PRT-02, POL-02 | a failed scan blocks verification and alerts operations |
 

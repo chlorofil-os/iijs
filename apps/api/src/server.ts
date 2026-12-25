@@ -110,7 +110,11 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
     // WS-04: grants and links; UserDisabled and UserAnonymised revoke a user's grants (doc 14 §5).
     const shares = createShareRepository(db);
     const share = createShare({ shares, workspaces: repository });
-    subscribeShareHandlers(platform.events, shares);
+    // OQ-88: a role change ends the direct grants to someone left without a staff role; IAM-01 is asked as the system actor.
+    subscribeShareHandlers(platform.events, shares, {
+      holdsStaffRole: userId => db.withTransaction({ kind: "system" }, async tx =>
+        (await iam.users.getUser(tx, userId))?.roles.some(role => STAFF_ROLES.includes(role)) ?? false),
+    });
     const tariff = buildTariff(platform, { publicOrigin: config.http.publicOrigin, throttles: iam.throttles });
 
     const partners = buildPartners(platform, iam);

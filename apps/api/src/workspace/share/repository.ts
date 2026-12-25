@@ -5,6 +5,7 @@
 // the workspaces it reaches. Redemption goes through the SECURITY DEFINER function
 // workspace.redeem_link, because a redeemer does not reach the workspace before it holds the grant.
 import { sql } from "kysely";
+import { audit } from "../../platform/audit/index.js";
 import type { Actor, Database, Db } from "../../platform/db/index.js";
 import type { Role } from "../http.js";
 import type { Grant, GrantInput, LinkInput, LinkToken, Redemption, ShareRepository } from "./types.js";
@@ -88,6 +89,29 @@ function linkOf(row: LinkSelect): LinkToken {
   };
 }
 
+/** The ids of a direct grant an audit row names: no name, no card content (AP-07, OQ-88). */
+interface GrantIds {
+  grant_id: string;
+  workspace_id: string;
+  card_id: string;
+  grantee_user_id: string;
+}
+
+/** Why a grant ended, in its audit row. */
+type EndReason = "revoked" | "account_closed" | "staff_role_lost";
+
+/** One audit row per direct grant that ended, in the transaction that ended it. */
+async function auditEnded(trx: Db, ended: readonly GrantIds[], reason: EndReason): Promise<void> {
+  for (const grant of ended) {
+    await audit(trx, {
+      action: "card_share_ended",
+      entityType: "card_grant",
+      entityId: grant.grant_id,
+      metadata: { workspace_id: grant.workspace_id, card_id: grant.card_id, grantee_user_id: grant.grantee_user_id, reason },
+    });
+  }
+}
+
 export function createShareRepository(db: Database, actor: Actor = SYSTEM): ShareRepository {
   const run = <T>(fn: (trx: Db) => Promise<T>): Promise<T> => db.withTransaction(actor, fn);
 
@@ -130,20 +154,29 @@ export function createShareRepository(db: Database, actor: Actor = SYSTEM): Shar
           returning grant_id`.execute(trx);
         const grantId = result.rows[0]?.grant_id;
         if (grantId === undefined) throw new Error("putGrant: no row returned");
+        // Made, or its role set again: one row each time, by the actor (AP-07, OQ-88).
+        await audit(trx, {
+          action: "card_shared",
+          entityType: "card_grant",
+          entityId: grantId,
+          metadata: { workspace_id: input.workspaceId, card_id: input.cardId, grantee_user_id: input.granteeUserId, role: input.role },
+        });
         return grantOf(await grantQuery(trx).where("g.grant_id", "=", grantId).executeTakeFirstOrThrow());
       }),
 
     deleteGrant: (ws, cardId, grantId) =>
       run(async (trx) => {
         if (!UUID.test(grantId)) return false;
-        const result = await trx
+        const ended = await trx
           .deleteFrom("workspace.grants")
           .where("grant_id", "=", grantId)
           .where("workspace_id", "=", ws)
           .where("card_id", "=", cardId)
           .where("link_id", "is", null)
-          .executeTakeFirst();
-        return Number(result.numDeletedRows) > 0;
+          .returning(["grant_id", "workspace_id", "card_id", "grantee_user_id"])
+          .execute();
+        await auditEnded(trx, ended, "revoked");
+        return ended.length > 0;
       }),
 
     liveLinksOn: (ws, cardId) =>
@@ -227,8 +260,22 @@ export function createShareRepository(db: Database, actor: Actor = SYSTEM): Shar
         const grants = await trx
           .deleteFrom("workspace.grants")
           .where((eb) => eb.or([eb("grantee_user_id", "=", userId), eb("created_by_user_id", "=", userId)]))
-          .executeTakeFirst();
-        return links.length + Number(grants.numDeletedRows);
+          .returning(["grant_id", "workspace_id", "card_id", "grantee_user_id", "link_id"])
+          .execute();
+        await auditEnded(trx, grants.filter((grant) => grant.link_id === null), "account_closed");
+        return links.length + grants.length;
+      }),
+
+    revokeGrantsTo: (userId) =>
+      run(async (trx) => {
+        const ended = await trx
+          .deleteFrom("workspace.grants")
+          .where("grantee_user_id", "=", userId)
+          .where("link_id", "is", null)
+          .returning(["grant_id", "workspace_id", "card_id", "grantee_user_id"])
+          .execute();
+        await auditEnded(trx, ended, "staff_role_lost");
+        return ended.length;
       }),
   };
 }

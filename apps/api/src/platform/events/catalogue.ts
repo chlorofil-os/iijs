@@ -75,6 +75,8 @@ export const EVENT_SCHEMAS = {
   }),
   /** IAM-01 → IAM-04, WS-04. (confirm: payload not named; the user id is what both handlers need) */
   UserDisabled: z.object({ name: z.literal("UserDisabled"), userId: id }),
+  /** IAM-01 → WS-04: the roles of a user changed; a handler reads the roles in force (OQ-88). */
+  UserRolesChanged: z.object({ name: z.literal("UserRolesChanged"), userId: id }),
   /** IAM-10 → IAM-04, WS-04. (confirm: payload not named) */
   UserAnonymised: z.object({ name: z.literal("UserAnonymised"), userId: id }),
   /**

@@ -88,13 +88,28 @@ export function createShare({ shares, workspaces }: ShareDeps): Share {
  * Subscribes the WS-04 handlers of `UserDisabled` (IAM-01) and `UserAnonymised` (IAM-10): every
  * grant to or by the user is revoked, and so are the links the user made, whose redemptions
  * are grants by that user (specs/19 WS-04 behaviour 4; confirm: links too). Idempotent, so an
- * at-least-once redelivery changes nothing. AP-00 calls it once it builds AP-16.
+ * at-least-once redelivery changes nothing. AP-00 calls it once it builds AP-16. With `ports`,
+ * `UserRolesChanged` (IAM-01) ends the direct grants to a user left without a staff role (OQ-88).
  */
-export function subscribeShareHandlers(events: Events, shares: ShareRepository): void {
+export function subscribeShareHandlers(events: Events, shares: ShareRepository, ports?: ShareEventPorts): void {
   events.subscribe("UserDisabled", "WS-04.revoke", async (event, _id, ctx) => {
     await shares.as(ctx.actor).revokeAllOf(event.userId);
   });
   events.subscribe("UserAnonymised", "WS-04.revoke", async (event, _id, ctx) => {
     await shares.as(ctx.actor).revokeAllOf(event.userId);
   });
+  if (ports === undefined) return;
+  // OQ-88: a card is shared with staff only (OQ-81), so someone who no longer holds a staff role
+  // loses every direct grant to them. The roles are read when the job runs, not taken from the
+  // event, so a late redelivery after the role came back ends nothing.
+  events.subscribe("UserRolesChanged", "WS-04.staff", async (event, _id, ctx) => {
+    if (await ports.holdsStaffRole(event.userId)) return;
+    await shares.as(ctx.actor).revokeGrantsTo(event.userId);
+  });
+}
+
+/** What the WS-04 event handlers ask IAM-01, filled by AP-00. */
+export interface ShareEventPorts {
+  /** Whether the user holds a staff role now (operations, finance, tariff admin, super admin). */
+  holdsStaffRole(userId: string): Promise<boolean>;
 }

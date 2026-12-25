@@ -127,6 +127,17 @@ export function createInMemoryShareRepository(now: () => Date = () => new Date()
       }
       return ended;
     },
+
+    async revokeGrantsTo(userId) {
+      let ended = 0;
+      for (const [id, grant] of grants) {
+        if (grant.granteeUserId === userId && grant.linkId === null) {
+          grants.delete(id);
+          ended++;
+        }
+      }
+      return ended;
+    },
   };
   return repository;
 }

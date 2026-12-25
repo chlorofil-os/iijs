@@ -315,6 +315,30 @@ describe("UserDisabled and UserAnonymised", () => {
     });
   }
 
+  it("UserRolesChanged: a user left without a staff role loses the direct grants to them, not their links or the grants they gave (OQ-88)", async () => {
+    const { shares, share, grant, link, redeem } = await setup();
+    const { events, fire } = capture();
+    let staffNow = true;
+    subscribeShareHandlers(events, shares, { holdsStaffRole: (userId) => Promise.resolve(userId === FRIEND.userId && staffNow) });
+
+    expect((await grant(OWNER, A, FRIEND.userId, "viewer")).status).toBe(201);
+    expect((await grant(OWNER, B, FRIEND.userId, "owner")).status).toBe(201);
+    expect((await grant(FRIEND, B, STRANGER.userId, "viewer")).status).toBe(201);
+    const token = ((await link(OWNER, A1)).body as Record<string, unknown>)["token"] as string;
+    expect((await redeem(FRIEND, token)).status).toBe(200);
+
+    // Still staff: a role change ends nothing.
+    await fire("UserRolesChanged", FRIEND.userId);
+    expect((await share.cardsHeld(FRIEND, WS)).size).toBe(3);
+
+    staffNow = false;
+    await fire("UserRolesChanged", FRIEND.userId);
+    expect([...(await share.cardsHeld(FRIEND, WS)).entries()]).toEqual([[A1, expect.objectContaining({ source: { kind: "link", cardId: A1 } })]]);
+    expect([...(await share.cardsHeld(STRANGER, WS)).keys()]).toEqual([B]);
+    await fire("UserRolesChanged", FRIEND.userId);
+    expect((await share.cardsHeld(FRIEND, WS)).size).toBe(1);
+  });
+
   it("a grant whose role another owner changed is revoked with that owner, not with the first granter", async () => {
     const { shares, share, grant } = await setup();
     const { events, fire } = capture();

@@ -106,4 +106,9 @@ export interface ShareRepository {
    * behaviour 4); returns how many grants and links it ended. Idempotent.
    */
   revokeAllOf(userId: string): Promise<number>;
+  /**
+   * Deletes every direct grant to `userId` (not those from a redeemed link, which any signed-in
+   * user may hold), for someone who no longer holds a staff role (OQ-88); returns how many. Idempotent.
+   */
+  revokeGrantsTo(userId: string): Promise<number>;
 }

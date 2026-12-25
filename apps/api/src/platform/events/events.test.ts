@@ -47,6 +47,7 @@ const CATALOGUE = [
   "GuidelinePublished",
   "InsurerOverridePublished",
   "UserDisabled",
+  "UserRolesChanged",
   "UserAnonymised",
   "DocumentScanned",
 ] as const;

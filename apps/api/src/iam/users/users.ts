@@ -184,7 +184,7 @@ function profileChanges(before: User, patch: UserPatch, contact: { mobile: strin
 }
 
 export interface UsersDeps {
-  /** AP-16; `disableUser` publishes `UserDisabled`. Absent until AP-00 builds AP-16 (then no event is sent). */
+  /** AP-16; `disableUser` publishes `UserDisabled`, `setRoles` `UserRolesChanged`. Absent until AP-00 builds AP-16 (then no event is sent). */
   events?: Events;
 }
 
@@ -289,6 +289,7 @@ export function createUsers(deps: UsersDeps = {}): Users {
           entityId: userId,
           fieldChanges: { roles: { before: before.roles, after: wanted } },
         });
+        await deps.events?.publish(trx, { name: "UserRolesChanged", userId });
       }
       return mustGet(trx, userId);
     },

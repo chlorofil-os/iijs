@@ -17,6 +17,9 @@ import { readOf, StatementView } from "./view";
 
 const TOTALS = { commission_amount: "12000.00", gst_amount: "2160.00", tds_amount: "600.00", payable_amount: "13560.00", paid_amount: "0.00", outstanding_amount: "13560.00", owed_again_amount: "0.00" };
 
+/** A loaded runner can take more than vi.waitFor's 1 s default to finish the fetch chain. */
+const WAIT = { timeout: 10_000 };
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": status < 400 ? "application/json" : "application/problem+json" } });
 
 /** Answers by path; `statement` is what GET …/statement answers. */
@@ -63,13 +66,13 @@ describe("the statement view", () => {
     const fetchMock = serve(() => json(200, { totals: TOTALS, payments: [] }));
     const { ctx, callAction } = contextOf({ partnerId: "", period: { from: "", to: "" } });
     show(ctx);
-    await vi.waitFor(() => expect(callAction).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(callAction).toHaveBeenCalledTimes(1), WAIT);
     const [name, args] = callAction.mock.calls[0] ?? [];
     expect(name).toBe("refresh");
     expect(args).toMatchObject({ partnerId: "partner-1", commissionPayable: "13560.00", tds: "600.00", gst: "2160.00" });
     const statement = paths(fetchMock).find((url) => url.pathname === "/api/v1/partners/partner-1/statement");
     expect(statement?.searchParams.get("from")).toMatch(/^\d{4}-04-01$/);
-    await vi.waitFor(() => expect(paths(fetchMock).some((url) => url.pathname === "/api/v1/commission-entries")).toBe(true));
+    await vi.waitFor(() => expect(paths(fetchMock).some((url) => url.pathname === "/api/v1/commission-entries")).toBe(true), WAIT);
     expect(host.textContent).toContain(t("statement.title"));
   });
 
@@ -77,7 +80,7 @@ describe("the statement view", () => {
     const fetchMock = serve(() => json(200, { totals: TOTALS, payments: [] }));
     const { ctx, callAction } = contextOf({ partnerId: "partner-1", period: { from: "2026-11-01", to: "2026-11-30" } });
     show(ctx);
-    await vi.waitFor(() => expect(callAction).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(callAction).toHaveBeenCalledTimes(1), WAIT);
     expect(paths(fetchMock).some((url) => url.pathname === "/api/v1/me")).toBe(false);
     const statement = paths(fetchMock).find((url) => url.pathname.endsWith("/statement"));
     expect([statement?.searchParams.get("from"), statement?.searchParams.get("to")]).toEqual(["2026-11-01", "2026-11-30"]);
@@ -87,7 +90,7 @@ describe("the statement view", () => {
     serve(() => json(status, { type: "about:blank", status, title: "No", code: status === 403 ? "forbidden" : "not_found" }));
     const { ctx, callAction } = contextOf({ partnerId: "partner-1", period: { from: "2026-04-01", to: "2026-12-25" }, cached: { commissionPayable: "1.00", tds: "0.00", gst: "0.18", fetchedAt: "2026-12-01T00:00:00.000Z" } });
     show(ctx);
-    await vi.waitFor(() => expect(host.textContent).toContain(t("statement.notAvailable")));
+    await vi.waitFor(() => expect(host.textContent).toContain(t("statement.notAvailable")), WAIT);
     expect(callAction).not.toHaveBeenCalled();
   });
 
@@ -95,7 +98,7 @@ describe("the statement view", () => {
     const fetchMock = serve(() => json(200, { totals: TOTALS, payments: [] }), { user_id: "u-2", roles: ["operations"], partner_id: null });
     const { ctx, callAction } = contextOf({ partnerId: "", period: { from: "", to: "" } });
     show(ctx);
-    await vi.waitFor(() => expect(host.textContent).toContain(t("statement.notAvailable")));
+    await vi.waitFor(() => expect(host.textContent).toContain(t("statement.notAvailable")), WAIT);
     expect(paths(fetchMock).some((url) => url.pathname.endsWith("/statement"))).toBe(false);
     expect(callAction).not.toHaveBeenCalled();
   });

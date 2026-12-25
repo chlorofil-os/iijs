@@ -81,6 +81,11 @@ export interface ActivityRow {
   auditId: string | null;
   cardIds: string[];
   summary: string;
+  /**
+   * The workspace change sequence the entry's writes reached (migration 0057): the workspace
+   * stream sends the entry once its checkpoint reaches it. Null when the recorder gave none.
+   */
+  sequence: string | null;
 }
 
 /** One card watch (`workspace.watches`), contract Watch. */
@@ -212,6 +217,11 @@ export interface EngagementTx {
   appendActivity(row: ActivityRow): Promise<void>;
   /** Newest first (by id). */
   listActivity(workspaceId: string, query: ActivityQuery): Promise<ActivityRow[]>;
+  /**
+   * The entries whose change sequence is after `after` and at most `upTo` (two checkpoints of
+   * the workspace stream), oldest first (sequence, then id).
+   */
+  activityBetween(workspaceId: string, after: string, upTo: string): Promise<ActivityRow[]>;
 
   insertPending(row: PendingNotification): Promise<void>;
   /** Removes and returns the pending notification under `key` (about `cardId` when given). */

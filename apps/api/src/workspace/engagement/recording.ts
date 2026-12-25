@@ -13,6 +13,8 @@
 //    the mutations with the same `meta.auditId` are one entry (one client tool call); the other
 //    writes of the transaction are one entry, with the first `meta` without an audit id. A
 //    document PUT is one `replace` entry.
+//  - Each entry carries the highest change sequence its transaction drew (migration 0057): the
+//    workspace stream sends it as `activity.appended` once its checkpoint reaches it.
 //  - The record never fails a write (confirm, OQ-87): on PostgreSQL it runs in a savepoint that is
 //    rolled back if it fails, and the failure is logged; the write still commits.
 import { sql } from "kysely";
@@ -58,6 +60,12 @@ function recorder(tx: WorkspaceTx) {
   /** Parents of the cards deleted in this transaction, as they stood before (their rows are gone). */
   const deletedParents = new Map<string, string | null>();
   let current = BATCH;
+  /** The highest change sequence the transaction's writes drew (each write's rev). */
+  let sequence: bigint | null = null;
+  const drew = (rev: string): void => {
+    const value = BigInt(rev);
+    if (sequence === null || value > sequence) sequence = value;
+  };
 
   function annotate(note: WriteNote): void {
     if (note.operation !== undefined) (groups.get(BATCH) as Group).operation = note.operation;
@@ -96,6 +104,7 @@ function recorder(tx: WorkspaceTx) {
     async writeCard(id, content) {
       const before = await tx.getCard(id);
       const written = await tx.writeCard(id, content);
+      drew(written.rev);
       const op = opOf(before, content);
       pending.push({ group: current, cardId: id, op, title: content.title, parentBefore: op === "move" ? (before?.parentId ?? null) : null });
       return written;
@@ -104,6 +113,7 @@ function recorder(tx: WorkspaceTx) {
     async tombstoneCard(id) {
       const before = await tx.getCard(id);
       const tombstone = await tx.tombstoneCard(id);
+      drew(tombstone.rev);
       deletedParents.set(id, before?.parentId ?? null);
       pending.push({ group: current, cardId: id, op: "delete", title: before?.title ?? null, parentBefore: before?.parentId ?? null });
       return tombstone;
@@ -151,6 +161,7 @@ function recorder(tx: WorkspaceTx) {
         writes,
         ...(group.meta === undefined ? {} : { meta: group.meta }),
         ...(key === BATCH && group.operation !== undefined ? { operation: group.operation } : {}),
+        ...(sequence === null ? {} : { sequence: String(sequence) }),
       });
     }
     return out;

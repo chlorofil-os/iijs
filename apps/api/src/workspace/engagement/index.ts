@@ -25,8 +25,9 @@ import type { Db } from "../../platform/db/index.js";
 import type { Jobs, QueueDef } from "../../platform/jobs/index.js";
 import type { Logger } from "../../platform/observability/index.js";
 import { uuidV7 } from "../../iam/users/index.js";
+import type { StreamActivity } from "../stream/index.js";
 import type { WorkspaceAccess, WorkspaceRepository } from "../store/index.js";
-import { appendActivity } from "./activity.js";
+import { appendActivity, readableActivity } from "./activity.js";
 import type { RecordWritesInput } from "./activity.js";
 import { contractConnectors, declaredConnectors, webhookTransport } from "./connectors.js";
 import type { Connector, ConnectorDecl, Transports } from "./connectors.js";
@@ -126,6 +127,11 @@ export interface Engagement {
    * it commits (recording.ts): AP-00 gives it to the WS-01 handlers and the WS-02 push (OQ-87).
    */
   recording(store: WorkspaceRepository): WorkspaceRepository;
+  /**
+   * The WS-03 stream's `activity` port: the entries recorded between two checkpoints, as the
+   * caller may read them (GET …/activity's cut). AP-00 gives it to `createStreamService`.
+   */
+  readonly streamActivity: StreamActivity;
   /** The connectors to declare under /capabilities `notifications.connectors`. */
   connectors(): Connector[];
   /** /capabilities `notifications.webPush` (contract NotificationsInfo); null without VAPID keys. */
@@ -223,6 +229,13 @@ export function createEngagement(deps: EngagementDeps): Engagement {
           }),
         log,
       });
+    },
+
+    async streamActivity({ caller, repository: store, view, ws, after, upTo }) {
+      if (BigInt(upTo) <= BigInt(after)) return [];
+      const rows = await repository.as(caller.actor).run(null, (tx) => tx.activityBetween(ws, after, upTo));
+      if (rows.length === 0) return [];
+      return (await store.transact(ws, { write: false }, (wtx) => readableActivity(wtx, view, rows))) ?? [];
     },
 
     connectors: () => contractConnectors(declared, push !== undefined),

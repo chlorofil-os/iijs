@@ -2372,6 +2372,10 @@ export interface WorkspaceActivity {
    */
   card_ids: string[];
   /**
+   * Workspace change sequence (workspace.workspaces.change_sequence) the entry's writes reached: the highest revision its transaction drew. The stream sends the entry once its checkpoint reaches it; NULL for an entry recorded before 0057.
+   */
+  change_sequence: Int8 | null;
+  /**
    * UTC instant the writes were applied (contract ActivityEntry.at).
    */
   occurred_at: Generated<string>;

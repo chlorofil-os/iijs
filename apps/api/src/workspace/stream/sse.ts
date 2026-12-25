@@ -19,6 +19,11 @@
 //    every 25 s). The stream ends after STREAM_MAX_SECONDS (contract limits.streamMaxSeconds);
 //    the client reconnects with its last event id.
 //  - Behaviour 5: the stream carries notices only; a client that misses events pulls.
+//  - With feature `activity` (AP-00 gives the WS-05 `activity` port): each activity entry
+//    recorded with the writes of a change the stream has reached is one `activity.appended`
+//    after that page's changes, its `id` the checkpoint it is sent at (asyncapi: no card change
+//    of its own), cut to the cards the caller can read and not sent when none is left. A resumed
+//    stream replays the entries after its checkpoint as it replays the changes (OQ-87).
 //
 // The connection registry is in memory, per node. A change committed on any node reaches the
 // streams of every node because each stream reads the shared change feed (the database).
@@ -62,8 +67,24 @@ export interface StreamTimings {
   pollMs: number;
 }
 
+/**
+ * WS-05 activity for the stream: the contract ActivityEntry of each entry whose writes reached a
+ * change sequence after `after` and at most `upTo`, oldest first, as `caller` (with `view`) may
+ * read it (dropped when nothing of it is left).
+ */
+export type StreamActivity = (input: {
+  caller: Caller;
+  repository: WorkspaceRepository;
+  view: AccessView;
+  ws: string;
+  after: string;
+  upTo: string;
+}) => Promise<Record<string, unknown>[]>;
+
 export interface StreamOptions {
   repository: WorkspaceRepository;
+  /** WS-05 activity entries as `activity.appended` (feature activity); without it none is sent. */
+  activity?: StreamActivity | undefined;
   /** What a caller holds (WS-07, WS-04); without it every caller is an owner. */
   access?: WorkspaceAccess | undefined;
   /**
@@ -148,7 +169,7 @@ function headersOf(reply: FastifyReply): Record<string, string | string[]> {
 }
 
 export function createStreamService(options: StreamOptions): StreamService {
-  const { repository, access, revalidate, tickets } = options;
+  const { repository, access, revalidate, tickets, activity } = options;
   const now = options.now ?? (() => new Date());
   const timings: StreamTimings = {
     heartbeatMs: HEARTBEAT_SECONDS * 1000,
@@ -232,6 +253,15 @@ export function createStreamService(options: StreamOptions): StreamService {
           const updatedAt = record["updatedAt"];
           const time = typeof updatedAt === "string" ? updatedAt : now().toISOString();
           write(frame(id, type, cloudEvent(ws, id, type, record, time, String(record["id"]))));
+        }
+        if (activity !== undefined && page.checkpoint !== checkpoint) {
+          const entries = await activity({ caller, repository: repo, view, ws, after: checkpoint, upTo: page.checkpoint });
+          if (ended) return;
+          for (const entry of entries) {
+            const at = entry["at"];
+            const time = typeof at === "string" ? at : now().toISOString();
+            write(frame(page.checkpoint, "activity.appended", cloudEvent(ws, page.checkpoint, "activity.appended", entry, time)));
+          }
         }
         checkpoint = page.checkpoint;
         if (!page.hasMore) return;

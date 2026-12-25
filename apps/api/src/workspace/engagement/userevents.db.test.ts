@@ -133,6 +133,7 @@ describe("a WS-01 write records its activity in its own transaction", () => {
       record: (trx, input) => engagement.run(trx, (tx) => tx.appendActivity({
         id: randomUUID(), workspaceId: input.workspaceId, at: new Date().toISOString(), actorUserId: input.actorUserId, actorKind: "user",
         operation: "create", tool: null, auditId: null, cardIds: input.writes.map((w) => w.cardId), summary: "Created a note",
+        sequence: input.sequence ?? null,
       })),
     });
     const id = randomUUID();
@@ -140,6 +141,13 @@ describe("a WS-01 write records its activity in its own transaction", () => {
     expect(created.status).toBe(201);
     const activity = await createEngagementRepository(db, ada.actor).run(null, (tx) => tx.listActivity(ada.ws, { limit: 10 }));
     expect(activity.map((row) => [row.actorUserId, row.cardIds])).toEqual([[ada.userId, [id]]]);
+    // The entry keeps the change sequence its write drew (migration 0057): the card's rev, where the stream sends it.
+    const rev = (await createWorkspaceRepository(db, ada.actor).transact(ada.ws, { write: false }, (tx) => tx.getCard(id)))?.rev ?? "";
+    expect(activity[0]?.sequence).toBe(rev);
+    const between = (after: string, upTo: string) =>
+      createEngagementRepository(db, ada.actor).run(null, (tx) => tx.activityBetween(ada.ws, after, upTo));
+    expect((await between(String(BigInt(rev) - 1n), rev)).map((row) => row.cardIds)).toEqual([[id]]);
+    expect(await between(rev, String(BigInt(rev) + 10n))).toEqual([]);
 
     const failing = recordingRepository(createWorkspaceRepository(db), {
       record: async (trx) => { if (trx !== null) await sql`select 1 / 0`.execute(trx); },

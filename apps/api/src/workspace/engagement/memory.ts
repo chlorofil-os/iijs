@@ -78,6 +78,17 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
       return newestFirst(rows, query.before, query.limit);
     },
 
+    async activityBetween(workspaceId, after, upTo) {
+      const [from, to] = [BigInt(after), BigInt(upTo)];
+      return [...state.activity.values()]
+        .filter((row) => row.workspaceId === workspaceId && row.sequence !== null && BigInt(row.sequence) > from && BigInt(row.sequence) <= to)
+        .sort((a, b) => {
+          const [x, y] = [BigInt(a.sequence ?? "0"), BigInt(b.sequence ?? "0")];
+          return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+        })
+        .map(copy);
+    },
+
     async insertPending(row) {
       if (row.key !== null && [...state.pending.values()].some((p) => p.workspaceId === row.workspaceId && p.key === row.key)) {
         throw new Error("uq_scheduled_notifications_workspace_id_schedule_key");

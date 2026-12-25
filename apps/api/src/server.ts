@@ -203,9 +203,11 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       };
       const shareHandlers = createShareHandlers({ repository, shares, access, people });
       // WS-03: the L3 stream over the WS-02 change feed, sessions re-validated through IAM-04
-      // (by id, never sliding the idle expiry); stream tickets in the database every node shares.
+      // (by id, never sliding the idle expiry); stream tickets in the database every node shares;
+      // the WS-05 activity entries as `activity.appended` (feature activity, OQ-87).
       const stream = createStreamService({
         repository, access, revalidate: revalidateWith(iam.authenticator), tickets: createStreamTickets(db),
+        activity: engagement.streamActivity,
       });
       streams = stream;
       const userStream = buildUserStream(db, iam.authenticator);

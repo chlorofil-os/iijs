@@ -64,10 +64,11 @@ interface ActivitySelect {
   audit_entry_id: string | null;
   card_ids: string[];
   summary: string;
+  change_sequence: string | null;
 }
 
 const activitySelect = sql`activity_id, workspace_id, ${iso("occurred_at")} as at, actor_user_id, actor_kind, operation, tool_name,
-  audit_entry_id, card_ids, summary`;
+  audit_entry_id, card_ids, summary, change_sequence::text as change_sequence`;
 
 const activityOf = (r: ActivitySelect): ActivityRow => ({
   id: r.activity_id,
@@ -80,6 +81,7 @@ const activityOf = (r: ActivitySelect): ActivityRow => ({
   auditId: r.audit_entry_id,
   cardIds: r.card_ids,
   summary: r.summary,
+  sequence: r.change_sequence,
 });
 
 interface PendingSelect {
@@ -292,9 +294,21 @@ function engagementTx(trx: Db): EngagementTx {
 
     async appendActivity(row) {
       await sql`insert into workspace.activity
-          (activity_id, workspace_id, occurred_at, actor_user_id, actor_kind, operation, tool_name, audit_entry_id, card_ids, summary)
+          (activity_id, workspace_id, occurred_at, actor_user_id, actor_kind, operation, tool_name, audit_entry_id, card_ids, summary,
+           change_sequence)
         values (${row.id}, ${row.workspaceId}, ${row.at}::timestamptz, ${row.actorUserId}, ${row.actorKind}, ${row.operation},
-          ${row.tool}, ${row.auditId}, ${textArray(row.cardIds)}, ${row.summary})`.execute(trx);
+          ${row.tool}, ${row.auditId}, ${textArray(row.cardIds)}, ${row.summary}, ${row.sequence}::bigint)`.execute(trx);
+    },
+
+    async activityBetween(workspaceId, after, upTo) {
+      const result = await rows(
+        trx,
+        sql<ActivitySelect>`select ${activitySelect} from workspace.activity
+          where workspace_id = ${workspaceId}
+            and change_sequence > ${after}::bigint and change_sequence <= ${upTo}::bigint
+          order by change_sequence, activity_id`,
+      );
+      return result.map(activityOf);
     },
 
     async listActivity(workspaceId, query) {

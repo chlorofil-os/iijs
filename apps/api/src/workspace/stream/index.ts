@@ -17,7 +17,7 @@ export {
   UNKNOWN_CHECKPOINT,
   createStreamService,
 } from "./sse.js";
-export type { StreamOptions, StreamService, StreamSession, StreamTimings } from "./sse.js";
+export type { StreamActivity, StreamOptions, StreamService, StreamSession, StreamTimings } from "./sse.js";
 // The SSE framing and the admission check, shared with the WS-05 user stream (`GET /me/stream`).
 export { admitted, frame } from "./sse.js";
 export { STREAM_TICKET_SECONDS, createInMemoryStreamTickets, createStreamTickets } from "./ticket.js";

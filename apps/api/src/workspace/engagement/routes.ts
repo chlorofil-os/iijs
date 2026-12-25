@@ -36,13 +36,12 @@ import {
   chars,
   heldOnCard,
   isResponse,
-  readableIds,
   repositoryOf,
   roleTooLow,
   viewOf,
 } from "../store/index.js";
 import type { AccessView, WorkspaceAccess, WorkspaceRepository, WorkspaceTx } from "../store/index.js";
-import { listedActivity, summaryOfTitles } from "./activity.js";
+import { readableActivity } from "./activity.js";
 import { splitConfig, schemaProblem } from "./connectors.js";
 import type { ConnectorDecl } from "./connectors.js";
 import { DEFAULT_PREFERENCES, isDateTime, parseNotificationCreate, parsePreferences, SCHEDULE_KEY } from "./notifications.js";
@@ -443,29 +442,8 @@ export function createEngagementHandlers(deps: HandlerDeps): EngagementHandlers 
           }),
         );
         const page = pageOf(rows, limit);
-        // Only what the caller can read (L4). A caller with a workspace-wide role sees every entry
-        // as stored. Any other caller sees the entry's cards it can read now, and a summary built
-        // from their titles only (the stored one names every card of the batch); an entry left
-        // with none is dropped. A deleted card is shown to no such caller: nothing tells whether
-        // it was in a subtree the caller holds. (confirm: the reference server keeps one summary)
-        const readable = await readableIds(wtx, view);
-        const items: Record<string, unknown>[] = [];
-        for (const row of page.rows) {
-          if (readable === "all") {
-            items.push(listedActivity(row));
-            continue;
-          }
-          const shown = row.cardIds.filter((id) => readable.has(id));
-          if (shown.length === 0) continue;
-          if (shown.length === row.cardIds.length) {
-            items.push(listedActivity(row));
-            continue;
-          }
-          const titles: (string | null)[] = [];
-          for (const id of shown) titles.push((await wtx.getCard(id))?.title ?? null);
-          items.push(listedActivity(row, shown, summaryOfTitles(row.operation, titles)));
-        }
-        return json(200, { items, next: page.next });
+        // Only what the caller can read (L4; activity.ts readableActivity).
+        return json(200, { items: await readableActivity(wtx, view, page.rows), next: page.next });
       });
     },
 

@@ -12,8 +12,8 @@
 // The WS-01 card and document handlers and the WS-02 push write through `Engagement.recording`, so
 // each write transaction records its activity entry and the watchers' notifications before it
 // commits; the feature `activity` is declared. The per-user stream (`GET /me/stream`, with its
-// ticket route) is mounted beside the WS-03 routes (OQ-87). Not sent: `activity.appended` on the
-// workspace stream (doc 27).
+// ticket route) is mounted beside the WS-03 routes (OQ-87), and the WS-03 workspace stream sends
+// the entries as `activity.appended` through `Engagement.streamActivity` (server.ts).
 import type { Config } from "../platform/config/index.js";
 import type { Database } from "../platform/db/index.js";
 import type { Users } from "../iam/users/index.js";

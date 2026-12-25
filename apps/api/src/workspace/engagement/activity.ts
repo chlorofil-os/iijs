@@ -6,6 +6,8 @@
 // them, in the same transaction. (confirm: WS-01 and WS-02 do not call it yet; AP-00 wires it as a
 // post-write hook once those units take one, specs/14 forbids WS-01 importing WS-05.)
 import type { Db } from "../../platform/db/index.js";
+import { readableIds } from "../store/index.js";
+import type { AccessView, WorkspaceTx } from "../store/index.js";
 import type { ActivityOperation, ActivityRow, ActorKindOfActivity, EngagementTx } from "./types.js";
 
 /** One applied card write. */
@@ -35,6 +37,11 @@ export interface RecordWritesInput {
   /** `replace` for a whole-document PUT or an import; otherwise from the writes. */
   operation?: "replace";
   writes: WriteRecord[];
+  /**
+   * The highest change sequence the transaction of the writes drew (the recorder's; migration
+   * 0057): the checkpoint at which the workspace stream sends the entry. Absent: never streamed.
+   */
+  sequence?: string;
 }
 
 /** Most card ids one entry keeps (the reference server's cut). */
@@ -90,6 +97,7 @@ export function activityEntryOf(id: string, at: string, input: RecordWritesInput
     auditId: input.meta?.auditId ?? null,
     cardIds,
     summary: summaryOf(operation, input.writes, cardIds),
+    sequence: input.sequence ?? null,
   };
 }
 
@@ -121,3 +129,33 @@ export async function appendActivity(tx: EngagementTx, id: string, at: string, i
 }
 
 export type RecordWrites = (trx: Db | null, input: RecordWritesInput) => Promise<void>;
+
+/**
+ * The contract ActivityEntry of each of `rows` the reader of `view` may see (L4), in order: as
+ * stored for a workspace-wide role; for any other reader the cards of the entry it can read now
+ * and a summary of their titles only (the stored one names every card of the batch), the entry
+ * dropped when none is left. A deleted card is shown to no such reader: nothing tells whether it
+ * was in a subtree the reader holds. Shared by GET …/activity and the workspace stream's
+ * `activity.appended`. (confirm: the reference server keeps one summary)
+ */
+export async function readableActivity(wtx: WorkspaceTx, view: AccessView, rows: readonly ActivityRow[]): Promise<Record<string, unknown>[]> {
+  if (rows.length === 0) return [];
+  const readable = await readableIds(wtx, view);
+  const items: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    if (readable === "all") {
+      items.push(listedActivity(row));
+      continue;
+    }
+    const shown = row.cardIds.filter((id) => readable.has(id));
+    if (shown.length === 0) continue;
+    if (shown.length === row.cardIds.length) {
+      items.push(listedActivity(row));
+      continue;
+    }
+    const titles: (string | null)[] = [];
+    for (const id of shown) titles.push((await wtx.getCard(id))?.title ?? null);
+    items.push(listedActivity(row, shown, summaryOfTitles(row.operation, titles)));
+  }
+  return items;
+}

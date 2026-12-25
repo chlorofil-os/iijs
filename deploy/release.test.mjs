@@ -5,11 +5,15 @@
 // - the order of a release: migrate, then the worker, then web, then the smoke check; a rollback runs no migration
 // - the SBOM: deploy/sbom.mjs, which the image is built with, gives a CycloneDX document of the production packages
 // - the smoke check prices a golden vector through the release's own command
+// - signed images (deploy/lib/images.sh, OQ-93): the registry and key settings, the digest cosign verified, pulls by
+//   digest only, deploy and rollback refusing an image that fails verification, publish signing with a key and
+//   never the public log, the pinned cosign refusing a download that does not match its checksum
 //
-// The scripts that drive Docker are read as text; only the history functions are run, in a scratch folder.
+// The scripts that drive Docker run against a stub `docker` and `cosign` on PATH that log their calls, in a scratch
+// folder; nothing reaches a registry. The steps that need a running Docker are read as text.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -147,3 +151,283 @@ test("an SBOM entry carries the package URL, the licence and the hash of the loc
   ]);
   assert.throws(() => sbomOf({ lockfileVersion: 1, dependencies: {} }), /version 2 or later/);
 });
+
+// --- Signed images (OQ-93) ---------------------------------------------------------------------------------------
+
+const REGISTRY = "registry.example.internal/calc";
+const DA = `sha256:${"1".repeat(64)}`;
+const DR = `sha256:${"2".repeat(64)}`;
+const DX = `sha256:${"9".repeat(64)}`;
+
+/** A stub `cosign`: verify answers the digest SIGNED_<image> names (or the one asked for), as cosign v2 prints it. */
+const stubCosign = `#!/usr/bin/env bash
+echo "cosign $*" >> "$STUB_LOG"
+ref=\${!#}; image=\${ref##*/}; image=\${image%%[:@]*}; var=SIGNED_\${image//-/_}
+case $1 in
+  verify)
+    [[ \${STUB_VERIFY:-ok} == ok ]] || { echo "Error: no matching signatures" >&2; exit 1; }
+    digest=\${!var:-}; [[ -n $digest || $ref != *@* ]] || digest=\${ref#*@}
+    printf '[{"critical":{"identity":{"docker-reference":"%s"},"image":{"docker-manifest-digest":"%s"},"type":"cosign container image signature"},"optional":null}]\\n' "\${ref%%[:@]*}" "$digest" ;;
+  verify-attestation)
+    [[ \${STUB_ATTEST:-ok} == ok ]] || { echo "Error: none of the attestations matched the predicate type" >&2; exit 1; }
+    echo '{"payloadType":"application/vnd.in-toto+json","payload":"e30="}' ;;
+esac
+`;
+
+/** A stub `docker`: a tag names the id of the image it was given; an image by digest has the id id-<digest>. */
+const stubDocker = `#!/usr/bin/env bash
+echo "docker $*" >> "$STUB_LOG"
+key() { printf '%s' "\${1//\\//_}"; }
+case $1 in
+  pull) exit \${STUB_PULL:-0} ;;
+  tag) src=$2; [[ $src == *@* ]] && echo "id-\${src#*@}" > "$STUB_TAGS/$(key "$3")" ;;
+  image)
+    ref=\${!#}
+    if [[ $* == *RepoDigests* ]]; then printf '%b' "\${STUB_REPO_DIGESTS:-}"
+    elif [[ $ref == *@* ]]; then echo "id-\${ref#*@}"
+    else cat "$STUB_TAGS/$(key "$ref")" 2>/dev/null || exit 1; fi ;;
+  compose | run | build | push | manifest) ;;
+esac
+`;
+
+/** A scratch folder with the stubs on PATH; `run(args, env)` runs bash with them and returns status, stdout, stderr. */
+function withStubs(fn) {
+  scratch((dir) => {
+    const bin = path.join(dir, "bin");
+    const tags = path.join(dir, "tags");
+    mkdirSync(bin);
+    mkdirSync(tags);
+    for (const [name, body] of [["cosign", stubCosign], ["docker", stubDocker]]) {
+      writeFileSync(path.join(bin, name), body);
+      chmodSync(path.join(bin, name), 0o755);
+    }
+    const key = path.join(dir, "cosign.pub");
+    writeFileSync(key, "-----BEGIN PUBLIC KEY-----\nstub\n-----END PUBLIC KEY-----\n");
+    const log = path.join(dir, "calls.log");
+    writeFileSync(log, "");
+    const run = (args, env = {}) => {
+      const result = spawnSync("bash", args, { cwd: dir, encoding: "utf8", env: {
+        PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_LOG: log, STUB_TAGS: tags, COSIGN: "cosign",
+        REGISTRY, COSIGN_PUBLIC_KEY: key, ...env } });
+      return { status: result.status, out: result.stdout, err: result.stderr };
+    };
+    const images = (call, env) => run(["-c", `set -euo pipefail; . "$0"; . "$1"; ${call}`, path.join(here, "lib/releases.sh"), path.join(here, "lib/images.sh")], env);
+    fn({ dir, run, images, key, calls: () => readFileSync(log, "utf8") });
+  });
+}
+
+test("REGISTRY is a registry and a namespace, and the public key must be there", () => withStubs(({ images }) => {
+  for (const good of ["registry.example.internal/calc", "registry.example.internal:3000/owner/calc-v2", "ghcr.io/owner"]) {
+    assert.equal(images("need_registry", { REGISTRY: good }).status, 0, good);
+  }
+  for (const bad of ["", "registry.example.internal", "https://registry.example.internal/calc", "registry.example.internal/calc:latest", "registry.example.internal/Calc"]) {
+    const result = images("need_registry", { REGISTRY: bad });
+    assert.equal(result.status, 1, bad);
+    assert.match(result.err, /refused: REGISTRY must be <host>\/<owner>/);
+  }
+  assert.equal(images("need_public_key").status, 0);
+  assert.equal(images("need_public_key", { COSIGN_PUBLIC_KEY: "hashivault://release" }).status, 0);
+  assert.match(images("need_public_key", { COSIGN_PUBLIC_KEY: "/nowhere/cosign.pub" }).err, /refused: COSIGN_PUBLIC_KEY/);
+  assert.equal(images("need_public_key", { COSIGN_PUBLIC_KEY: "" }).status, 1);
+}));
+
+test("the verified digest is the single one cosign names", () => withStubs(({ images }) => {
+  const sig = (digest) => `{"critical":{"image":{"docker-manifest-digest":"${digest}"}}}`;
+  assert.deepEqual(images(`signed_digest <<<'[${sig(DA)},${sig(DA)}]'`), { status: 0, out: `${DA}\n`, err: "" });
+  assert.equal(images(`signed_digest <<<'[${sig(DA)},${sig(DR)}]'`).status, 1);
+  assert.equal(images(`signed_digest <<<'[]'`).status, 1);
+  assert.equal(images(`signed_digest <<<'${sig("sha256:abc")}'`).status, 1);
+}));
+
+test("an image is pulled by its verified digest only, then named for compose", () => withStubs(({ images, key, calls }) => {
+  const result = images(`pull_release ${A}`, { SIGNED_calc_v2_api: DA, SIGNED_calc_v2_api_render: DR });
+  assert.equal(result.status, 0, result.err);
+  assert.equal(result.out, `${DA} ${DR}\n`);
+  const log = calls();
+  assert.match(log, new RegExp(`^cosign verify --key ${key} --insecure-ignore-tlog=true ${REGISTRY}/calc-v2-api:${A}$`, "m"));
+  assert.match(log, new RegExp(`^cosign verify-attestation --key ${key} --insecure-ignore-tlog=true --type cyclonedx ${REGISTRY}/calc-v2-api@${DA}$`, "m"));
+  assert.match(log, new RegExp(`^docker pull -q ${REGISTRY}/calc-v2-api@${DA}$`, "m"));
+  assert.match(log, new RegExp(`^docker pull -q ${REGISTRY}/calc-v2-api-render@${DR}$`, "m"));
+  assert.match(log, new RegExp(`^docker tag ${REGISTRY}/calc-v2-api-render@${DR} calc-v2-api-render:${A}$`, "m"));
+  assert.doesNotMatch(log, /^docker pull .*:[0-9a-f]{40}$/m, "never a pull by tag");
+  assert.equal(images(`release_is_local ${A} ${DA} ${DR}`).status, 0);
+  assert.equal(images(`release_is_local ${A} ${DR} ${DA}`).status, 1);
+}));
+
+test("an image without a valid signature or SBOM attestation is refused and never pulled", () => withStubs(({ images, calls }) => {
+  let result = images(`pull_release ${A}`, { STUB_VERIFY: "fail" });
+  assert.equal(result.status, 1);
+  assert.match(result.err, new RegExp(`refused: ${REGISTRY}/calc-v2-api:${A} has no valid signature`));
+  result = images(`pull_release ${A}`, { STUB_ATTEST: "fail", SIGNED_calc_v2_api: DA });
+  assert.equal(result.status, 1);
+  assert.match(result.err, /has no valid CycloneDX SBOM attestation/);
+  assert.doesNotMatch(calls(), /^docker /m);
+}));
+
+test("a recorded digest is verified as itself: a signature for another digest is refused", () => withStubs(({ images, calls }) => {
+  const result = images(`pull_release ${A} ${DA} ${DR}`, { SIGNED_calc_v2_api: DX });
+  assert.equal(result.status, 1);
+  assert.match(result.err, new RegExp(`refused: ${REGISTRY}/calc-v2-api@${DA} is signed as ${DX}`));
+  assert.match(calls(), new RegExp(`^cosign verify .* ${REGISTRY}/calc-v2-api@${DA}$`, "m"));
+  assert.doesNotMatch(calls(), /^docker /m);
+}));
+
+test("the history keeps the digests of a release, and a rollback finds them", () => scratch((dir) => {
+  history(dir, `record_release . ${A} deploy ${DA} ${DR}; record_release . ${B} deploy`);
+  const lines = readFileSync(path.join(dir, "releases"), "utf8").trim().split("\n");
+  assert.match(lines[0], new RegExp(`^${A} \\S+Z deploy ${DA} ${DR}$`));
+  assert.match(lines[1], new RegExp(`^${B} \\S+Z deploy$`));
+  assert.deepEqual(history(dir, `release_digests . ${A}`), { out: `${DA} ${DR}\n`, status: 0 });
+  assert.equal(history(dir, `release_digests . ${B}`).status, 1);
+  assert.deepEqual(history(dir, "previous_release ."), { out: `${A}\n`, status: 0 });
+  assert.equal(history(dir, `was_released . ${A}`).status, 0);
+  // A newer release of the same commit wins; a line with something else in the digest fields is not taken.
+  history(dir, `record_release . ${A} rollback ${DX} ${DX}`);
+  writeFileSync(path.join(dir, "releases"), `${readFileSync(path.join(dir, "releases"), "utf8")}${A} 2026-12-25T00:00:00Z deploy sha256:short ${DR}\n`);
+  assert.deepEqual(history(dir, `release_digests . ${A}`), { out: `${DX} ${DX}\n`, status: 0 });
+  assert.notEqual(history(dir, `record_release . ${C} deploy ${DA}`).status, 0, "one digest alone is refused");
+}));
+
+test("the digest of a pushed image is the registry's, read from the local image", () => withStubs(({ images }) => {
+  const repo = `${REGISTRY}/calc-v2-api`;
+  assert.deepEqual(images(`pushed_digest ${repo} ${A}`, { STUB_REPO_DIGESTS: `other.example.internal/x@${DX}\\n${repo}@${DA}\\n` }), { status: 0, out: `${DA}\n`, err: "" });
+  assert.equal(images(`pushed_digest ${repo} ${A}`, { STUB_REPO_DIGESTS: "" }).status, 1);
+}));
+
+/** An installation folder for deploy.sh and rollback.sh, with the settings of a signed release path. */
+function installation(dir, key, releases) {
+  const env = path.join(dir, "etc");
+  mkdirSync(env);
+  writeFileSync(path.join(env, "stack.env"), `REGISTRY=${REGISTRY}\nCOSIGN_PUBLIC_KEY=${key}\nBACKUP_DIR=${path.join(dir, "backups")}\n`);
+  if (releases !== undefined) {
+    writeFileSync(path.join(env, "releases"), releases);
+    writeFileSync(path.join(env, "release"), `${releases.trim().split("\n").at(-1).split(" ")[0]}\n`);
+  }
+  return env;
+}
+
+test("deploy refuses an image that fails verification before anything runs", () => withStubs(({ dir, run, key, calls }) => {
+  const env = installation(dir, key);
+  for (const failure of [{ STUB_VERIFY: "fail" }, { STUB_ATTEST: "fail", SIGNED_calc_v2_api: DA }]) {
+    const result = run([path.join(here, "deploy.sh"), env, "HEAD"], failure);
+    assert.equal(result.status, 1, result.err);
+    assert.match(result.err, /refused: .* has no valid/);
+    assert.match(result.err, /FAILED: [0-9a-f]{12} has no verified image; nothing was changed/);
+  }
+  assert.doesNotMatch(calls(), /^docker (compose|run|pull|tag)/m);
+  assert.ok(!existsSync(path.join(dir, "backups")));
+  assert.ok(!existsSync(path.join(env, "releases")));
+}));
+
+test("deploy refuses without a registry or a public key", () => withStubs(({ dir, run, key, calls }) => {
+  const env = installation(dir, key);
+  writeFileSync(path.join(env, "stack.env"), `BACKUP_DIR=${path.join(dir, "backups")}\n`);
+  const result = run([path.join(here, "deploy.sh"), env, "HEAD"], { REGISTRY: "", COSIGN_PUBLIC_KEY: "" });
+  assert.equal(result.status, 1);
+  assert.match(result.err, /refused: REGISTRY must be/);
+  assert.equal(calls(), "");
+}));
+
+test("a rollback verifies the digests recorded for the older release, and refuses them when they fail", () => withStubs(({ dir, run, key, calls }) => {
+  const env = installation(dir, key, `${A} 2026-12-01T00:00:00Z deploy ${DA} ${DR}\n${B} 2026-12-02T00:00:00Z deploy ${DX} ${DX}\n`);
+  let result = run([path.join(here, "rollback.sh"), env], { SIGNED_calc_v2_api: DX });
+  assert.equal(result.status, 1);
+  assert.match(result.err, new RegExp(`refused: ${REGISTRY}/calc-v2-api@${DA} is signed as ${DX}`));
+  result = run([path.join(here, "rollback.sh"), env], { STUB_PULL: "1" });
+  assert.equal(result.status, 1);
+  assert.match(result.err, /could not be pulled/);
+  assert.match(calls(), new RegExp(`^cosign verify --key ${key} --insecure-ignore-tlog=true ${REGISTRY}/calc-v2-api@${DA}$`, "m"));
+  assert.doesNotMatch(calls(), /^docker compose/m);
+  assert.equal(readFileSync(path.join(env, "release"), "utf8"), `${B}\n`);
+}));
+
+test("deploy and rollback verify and pull before they run anything, and build nothing", () => {
+  const deploy = code("deploy/deploy.sh");
+  assert.ok(deploy.indexOf('pull_release "$IMAGE_TAG"') !== -1 && deploy.indexOf('pull_release "$IMAGE_TAG"') < deploy.indexOf("compose run --rm -T migrate"));
+  assert.match(deploy, /record_release "\$ENV_DIR" "\$IMAGE_TAG" deploy \$digests/);
+  const rollback = code("deploy/rollback.sh");
+  assert.ok(rollback.indexOf('pull_release "$target" $recorded') < rollback.indexOf("compose up"));
+  assert.match(rollback, /record_release "\$ENV_DIR" "\$IMAGE_TAG" rollback \$digests/);
+  for (const script of [deploy, rollback]) {
+    assert.doesNotMatch(script, /docker build|build_images/);
+    assert.match(script, /need_registry; need_public_key/);
+  }
+  const images = code("deploy/lib/images.sh");
+  assert.match(images, /docker pull -q "\$repo@\$digest"/);
+  assert.doesNotMatch(images, /docker pull[^\n]*:\$/);
+});
+
+test("publish signs and attests each pushed digest with the key, never through the public log", () => {
+  const publish = code("deploy/publish.sh");
+  const cosignCalls = publish.split("\n").filter((line) => /cosign_run /.test(line));
+  assert.deepEqual(cosignCalls.map((line) => line.trim().split(" ")[1]), ["sign", "attest"]);
+  for (const line of cosignCalls) {
+    assert.match(line, /--key "\$COSIGN_KEY" --tlog-upload=false /);
+    assert.match(line, /"\$repo@\$digest"$/);
+  }
+  assert.match(publish, /--type cyclonedx --predicate "\$work\/\$name\.cdx\.json"/);
+  assert.match(publish, /docker build -q --target "\$target" --build-arg "REVISION=\$commit" -t "\$repo:\$commit"/);
+  assert.match(publish, /docker manifest inspect "\$REGISTRY\/\$name:\$commit"/);
+  assert.match(publish, /refused: uncommitted changes/);
+  for (const file of ["deploy/publish.sh", "deploy/deploy.sh", "deploy/rollback.sh", "deploy/lib/images.sh"]) {
+    assert.doesNotMatch(code(file), /tlog-upload=true|identity-token|fulcio|rekor-url|--oidc/i, file);
+  }
+  const dockerfile = read("Dockerfile");
+  for (const title of ["calc-v2-api", "calc-v2-api-render"]) {
+    assert.match(dockerfile, new RegExp(`org\\.opencontainers\\.image\\.title="${title}" org\\.opencontainers\\.image\\.revision="\\$\\{REVISION\\}"`));
+  }
+});
+
+test("publish refuses without the key settings, before it builds or pushes", () => withStubs(({ run, calls }) => {
+  let result = run([path.join(here, "publish.sh"), "HEAD"], { COSIGN_PASSWORD: "x" });
+  assert.equal(result.status, 1);
+  assert.match(result.err, /refused: COSIGN_KEY/);
+  result = run([path.join(here, "publish.sh"), "HEAD"], { COSIGN_KEY: "cosign.key" });
+  assert.match(result.err, /refused: COSIGN_PASSWORD is not set/);
+  assert.equal(calls(), "");
+}));
+
+/** Runs deploy/cosign.sh with a stub curl that serves `served` as the download, in a cache under `dir`. */
+function pinnedCosign(dir, served, extraStubs = {}) {
+  const bin = path.join(dir, "pin-bin");
+  mkdirSync(bin, { recursive: true });
+  const stubs = {
+    curl: `#!/usr/bin/env bash\necho "curl $*" >> "${dir}/curl.log"\nwhile [[ $# -gt 0 ]]; do [[ $1 == -o ]] && { out=$2; shift; }; shift; done\nprintf '%s' "$SERVED" > "$out"\n`,
+    ...extraStubs,
+  };
+  for (const [name, body] of Object.entries(stubs)) {
+    writeFileSync(path.join(bin, name), body);
+    chmodSync(path.join(bin, name), 0o755);
+  }
+  const result = spawnSync("bash", [path.join(here, "cosign.sh"), "version"], { encoding: "utf8",
+    env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, COSIGN_HOME: path.join(dir, "cache"), SERVED: served } });
+  return { status: result.status, out: result.stdout, err: result.stderr };
+}
+
+test("the pinned cosign is fetched once, checked against its SHA-256, and a mismatch is deleted, never run", () => scratch((dir) => {
+  const fake = "#!/bin/sh\necho fake-cosign \"$@\"\n";
+  const cosignSh = read("deploy/cosign.sh");
+  assert.match(cosignSh, /COSIGN_VERSION=2\.6\.6/);
+  assert.match(cosignSh, /https:\/\/github\.com\/sigstore\/cosign\/releases\/download\/v\$\{COSIGN_VERSION\}\/cosign-linux-\$\{arch\}/);
+  assert.equal((cosignSh.match(/sum=[0-9a-f]{64} /g) ?? []).length, 2);
+  // A download that is not the pinned release.
+  let result = pinnedCosign(dir, fake);
+  assert.equal(result.status, 1);
+  assert.match(result.err, /does not match its pinned SHA-256; it was deleted/);
+  assert.doesNotMatch(result.out, /fake-cosign/);
+  assert.deepEqual(readdirSync(path.join(dir, "cache", "v2.6.6")), []);
+  // With the check passing (a stub sha256sum stands for a matching file), it is kept and run with the arguments.
+  const pass = { sha256sum: "#!/bin/sh\ncat >/dev/null\nexit 0\n" };
+  result = pinnedCosign(dir, fake, pass);
+  assert.equal(result.status, 0, result.err);
+  assert.equal(result.out, "fake-cosign version\n");
+  assert.equal(readFileSync(path.join(dir, "curl.log"), "utf8").split("\n").filter(Boolean).length, 2);
+  result = pinnedCosign(dir, fake, pass);
+  assert.equal(result.out, "fake-cosign version\n");
+  assert.equal(readFileSync(path.join(dir, "curl.log"), "utf8").split("\n").filter(Boolean).length, 2, "a good cached file is not fetched again");
+  // A cached file that no longer matches is fetched again and, still not matching, deleted.
+  rmSync(path.join(dir, "pin-bin", "sha256sum"));
+  result = pinnedCosign(dir, fake);
+  assert.equal(result.status, 1);
+  assert.deepEqual(readdirSync(path.join(dir, "cache", "v2.6.6")), []);
+}));

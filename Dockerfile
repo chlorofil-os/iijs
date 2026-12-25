@@ -23,6 +23,10 @@ COPY packages/domain-types/package.json packages/domain-types/
 RUN npm ci --omit=dev --no-audit --no-fund -w apps/api -w packages/calc-core
 
 FROM node:24-bookworm-slim AS api
+# OCI labels (OPS-12): publish.sh passes the commit; the registry tag and the signed digest name the same commit.
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="calc-v2-api" org.opencontainers.image.revision="${REVISION}" \
+  org.opencontainers.image.description="calc-v2 web process, migrations and commands"
 ENV NODE_ENV=production HTTP_HOST=0.0.0.0 HTTP_PORT=3000 WEB_ROOT=/app/web
 WORKDIR /app
 COPY --from=modules /app ./
@@ -43,6 +47,9 @@ FROM node:24-bookworm-slim AS chromium
 RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/*
 
 FROM chromium AS api-render
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="calc-v2-api-render" org.opencontainers.image.revision="${REVISION}" \
+  org.opencontainers.image.description="calc-v2 worker, with the Chromium it prints with"
 ENV NODE_ENV=production HTTP_HOST=0.0.0.0 HTTP_PORT=3000 PDF_CHROMIUM_PATH=/usr/bin/chromium
 WORKDIR /app
 COPY --from=api /app ./

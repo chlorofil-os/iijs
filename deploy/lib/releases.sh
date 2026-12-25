@@ -1,11 +1,12 @@
 # OPS-12 release history of an installation (doc 20 §9), sourced by deploy.sh and rollback.sh.
 # <env-dir>/release holds the commit running now; <env-dir>/releases one line per release, oldest first:
-# "<commit> <UTC time> <deploy|rollback>". deploy/release.test.mjs tests the history functions; build_images alone uses Docker.
+# "<commit> <UTC time> <deploy|rollback> <api digest> <api-render digest>", the digests being the verified images that
+# ran (lib/images.sh). A line from before signed images has no digests. deploy/release.test.mjs tests these functions.
 
-# record_release <env-dir> <commit> <how>: the commit is the one running now.
+# record_release <env-dir> <commit> <how> [<api digest> <api-render digest>]: the commit is the one running now.
 record_release() {
   printf '%s\n' "$2" > "$1/release"
-  printf '%s %s %s\n' "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" >> "$1/releases"
+  printf '%s %s %s%s\n' "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "${4:+ $4 ${5:?render digest}}" >> "$1/releases"
 }
 
 # previous_release <env-dir>: the release that ran before the one running now was first released; fails when there is
@@ -22,11 +23,11 @@ was_released() {
   [[ -s $1/releases ]] && cut -d' ' -f1 "$1/releases" | grep -qx -- "$2"
 }
 
-# build_images <repo-root>: the two app images of $IMAGE_TAG, built from the commit when this host lacks them.
-build_images() {
-  local name target
-  for pair in calc-v2-api:api calc-v2-api-render:api-render; do
-    name=${pair%%:*}; target=${pair##*:}
-    docker image inspect "$name:$IMAGE_TAG" >/dev/null 2>&1 || git -C "$1" archive "$IMAGE_TAG" | docker build -q --target "$target" -t "$name:$IMAGE_TAG" -
-  done
+# release_digests <env-dir> <commit>: "<api digest> <api-render digest>" of the newest release of the commit that
+# recorded them; fails when none did. A rollback pulls and verifies exactly these, never what a tag points to now.
+release_digests() {
+  [[ -s $1/releases ]] || return 1
+  # A digest is "sha256:" and 64 hex digits (counted with length(): not every awk knows {64}).
+  awk -v commit="$2" 'function digest(d) { return length(d) == 71 && d ~ /^sha256:[0-9a-f]+$/ }
+    $1 == commit && digest($4) && digest($5) { digests = $4 " " $5 } END { if (digests == "") exit 1; print digests }' "$1/releases"
 }

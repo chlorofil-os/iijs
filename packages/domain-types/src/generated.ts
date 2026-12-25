@@ -2135,6 +2135,17 @@ export interface components {
             notice_version?: string;
             /** @description Whether a sign-in code may be sent by e-mail (`notifications.email_otp_enabled`); the sign-in page offers it only then. */
             email_otp_enabled?: boolean;
+            /** @description Locale the client starts in (`i18n.locale_config`), one of `active_locales`. */
+            default_locale?: string;
+            /** @description Locales the client offers (`i18n.locale_config`). */
+            active_locales?: string[];
+            /** @description Optional landing page (`branding.landing_config`). */
+            landing?: {
+                /** @description Whether the landing page is shown. */
+                enabled: boolean;
+                /** @description Address of the landing page; null when there is none. */
+                url: string | null;
+            };
         };
         /** @description An insurer of the master list. */
         Insurer: {

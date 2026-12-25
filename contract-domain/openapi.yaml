@@ -3970,6 +3970,25 @@ components:
         email_otp_enabled:
           type: boolean
           description: Whether a sign-in code may be sent by e-mail (`notifications.email_otp_enabled`); the sign-in page offers it only then.
+        default_locale:
+          type: string
+          description: Locale the client starts in (`i18n.locale_config`), one of `active_locales`.
+        active_locales:
+          type: array
+          description: Locales the client offers (`i18n.locale_config`).
+          items:
+            type: string
+        landing:
+          type: object
+          description: Optional landing page (`branding.landing_config`).
+          required: [enabled, url]
+          properties:
+            enabled:
+              type: boolean
+              description: Whether the landing page is shown.
+            url:
+              type: [string, "null"]
+              description: Address of the landing page; null when there is none.
 
     # ---- catalog ------------------------------------------------------------------------------
     Insurer:

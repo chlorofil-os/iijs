@@ -7,6 +7,9 @@ COPY apps/web/package.json apps/web/
 COPY packages/calc-core/package.json packages/calc-core/
 COPY packages/domain-types/package.json packages/domain-types/
 RUN npm ci --no-audit --no-fund
+# OPS-12 SBOM (doc 20 §9): the npm packages this image runs and bundles, CycloneDX, read from the lockfile.
+COPY deploy/sbom.mjs /sbom.mjs
+RUN node /sbom.mjs package-lock.json > /sbom.cdx.json
 COPY . .
 RUN npm run build -w apps/web && npm run build -w apps/api
 
@@ -25,6 +28,7 @@ WORKDIR /app
 COPY --from=modules /app ./
 COPY --from=build /src/apps/api/dist apps/api/dist
 COPY --from=build /src/apps/web/dist web
+COPY --from=build /sbom.cdx.json sbom.cdx.json
 COPY apps/api/scripts apps/api/scripts
 COPY apps/api/db apps/api/db
 COPY specs/reference/tariff-2022-23-seed.json specs/reference/

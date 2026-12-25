@@ -215,7 +215,7 @@ Added to the catalogue of doc 14 §3.8; their HLD is the sections above.
 | OPS-09 | `telemetry` | Collector configuration, dashboards, alert rules, runbook links | `deploy/telemetry/` (collector config, dashboards as code, alert rules); each alert names its runbook | AP-15 | P3 |
 | OPS-10 | `secrets-keys` | Secret injection per profile and the rotation runbooks | `deploy/secrets/README.md` (no values), rotation scripts, a rotation rehearsal in staging | AP-01, AP-06 | P3 |
 | OPS-11 | `database-ops` | Pooler, replication, failover, backup configuration, the `migrate` one-shot | `deploy/postgres/` (pooler config, backup config, failover runbook); the restore drill script | AP-03, OPS-06 | P3 |
-| OPS-12 | `release` | The CI pipeline, image signing, SBOM, deploy and rollback scripts, smoke checks | `.gitea/workflows/`, `deploy/release.sh`, `deploy/smoke.sh` | OPS-02, OPS-03, OPS-04 | P0–P3 |
+| OPS-12 | `release` | The CI pipeline, image signing, SBOM, deploy and rollback scripts, smoke checks | `.gitea/workflows/`, `deploy/deploy.sh`, `deploy/rollback.sh`, `deploy/smoke.sh`, `deploy/lib/releases.sh` (OQ-90) | OPS-02, OPS-03, OPS-04 | P0–P3 |
 
 ## 14. Deployment decisions and open choices
 

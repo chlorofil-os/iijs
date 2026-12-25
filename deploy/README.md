@@ -23,7 +23,18 @@ Modules start switched off except the calculator and saved quotes. An administra
 git pull && deploy/deploy.sh /etc/calc-v2
 ```
 
-It builds the commit (never uncommitted changes), migrates, starts the new version and checks it through the edge. If the new version does not become healthy the previous one is started again and the script fails. Migrations only go forward: the previous version must be able to run on the new schema. `deploy.sh /etc/calc-v2 <commit>` returns to an earlier commit.
+It builds the commit (never uncommitted changes), migrates, starts the new worker, then the new web process, and runs `smoke.sh`: the app page, `/app-config` and a refused request through the edge, and one calculation of golden vector G1 (doc 10) in the web container (`node apps/api/dist/smoke-calc.mjs`). If the new version does not become healthy the previous one is started again and the script fails. Migrations only go forward: the previous version must be able to run on the new schema.
+
+Each release is a line of `/etc/calc-v2/releases` (commit, time, deploy or rollback); `/etc/calc-v2/release` holds the one running. The SBOM of each release, CycloneDX, made from the lockfile by `deploy/sbom.mjs` when the image is built, is kept as `/etc/calc-v2/sbom/<commit>.cdx.json` (also `/app/sbom.cdx.json` in the image). It lists the npm packages the image runs and bundles, not the packages of the base image or the Chromium of the worker.
+
+## Going back to an earlier release
+
+```sh
+deploy/rollback.sh /etc/calc-v2              # the release before the one running now
+deploy/rollback.sh /etc/calc-v2 <commit>     # a commit released here before
+```
+
+It starts the earlier commit's worker and web and runs the smoke check, without a migration: the database stays as the newer release left it, which the earlier one can run on. When the earlier release does not come up, the one that was running is started again. A commit that never ran on this host is refused. Do not use `deploy.sh <commit>` to go back: it migrates, and an older commit refuses a database that holds a migration it does not know.
 
 ## Watching it
 

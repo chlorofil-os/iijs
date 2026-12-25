@@ -78,6 +78,8 @@ Decisions taken where the specs were silent or disagreed, all to confirm:
 Open:
 
 - [ ] ClamAV is the scanner (`CLAMD_ADDRESS`, doc 20 §4); confirm the product.
+- [x] OPS-12 release path: migrate, worker, web, smoke check with a golden calculation (G1); a release history and `deploy/rollback.sh`, which goes back without a migration; a CycloneDX SBOM per image and per release (`deploy/README.md`, OQ-90).
+- [ ] OPS-12, waiting for a decision, a tool or an account: image signing and its check at deploy, a registry, the image scan, contract and e2e tests against the built image, the staging sign-in of the smoke check (OQ-90).
 - [ ] POL-04 (reading policies with AI) waits for a way to read and mask a PDF on the server (a dependency to approve) and for an approved provider (OQ-47). WS-06 (the assistant turn endpoint) is built behind the AI flag, off by default, and tested against a stub provider; it waits for an approved provider to switch on and test live (OQ-85). WEB-12 (the assistant card) waits for both.
 - [ ] With a tax adviser: whether a payout that is sent again may stand on a new tax invoice, as it does now.
 - [x] WEB-07: the partner desk holds a Statement card (the period, the totals read last on its tile, the statement with its PDF, XLSX and CSV downloads and the commission entries behind it) and the policies a partner pins to it; the server's placement table allows both on the desk only (OQ-84).

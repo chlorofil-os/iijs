@@ -8,7 +8,7 @@
 import { isPlainObject } from "../http.js";
 import type { FieldError } from "../http.js";
 import { DOCUMENT_LIMITS, ROOT_ID, TreeProblem, applyCardWrite, chars, recordProblem } from "../store/index.js";
-import type { CardWrite, StoredOutcome, WorkspaceRepository, WorkspaceTx } from "../store/index.js";
+import type { CardWrite, StoredOutcome, WorkspaceRepository, WorkspaceTx, WriteNote } from "../store/index.js";
 
 /**
  * Checks one mutation against the caller's role before it is applied (WS-01 behaviour 5); throws a
@@ -23,6 +23,8 @@ export interface Mutation {
   mutationId: string;
   baseRev: string | null;
   record: CardWrite;
+  /** Contract WriteMeta: the client tool call that made the write (WS-05 activity groups by it). */
+  meta?: NonNullable<WriteNote["meta"]>;
 }
 
 /** Contract PushResponse. */
@@ -77,7 +79,10 @@ export function parsePush(body: unknown): Mutation[] | FieldError | "too-many" {
     if (bad !== null) return { pointer: `${at}/record${bad[0]}`, detail: bad[1] };
     const meta = metaProblem(m["meta"], at);
     if (meta !== null) return meta;
-    out.push({ mutationId: m["mutationId"], baseRev, record: m["record"] as CardWrite });
+    const given = m["meta"] as { tool: string; auditId?: string; caller: string } | undefined;
+    const written: Mutation = { mutationId: m["mutationId"], baseRev, record: m["record"] as CardWrite };
+    if (given !== undefined) written.meta = { tool: given.tool, caller: given.caller, ...(given.auditId === undefined ? {} : { auditId: given.auditId }) };
+    out.push(written);
   }
   return out;
 }
@@ -103,6 +108,7 @@ export async function push(
       let stored: StoredOutcome;
       try {
         if (authorise !== undefined) await authorise(tx, m.record);
+        tx.annotate?.(m.meta === undefined ? {} : { meta: m.meta });
         const outcome = await applyCardWrite(tx, m.record, m.baseRev);
         if (outcome.kind === "applied") {
           stored = {

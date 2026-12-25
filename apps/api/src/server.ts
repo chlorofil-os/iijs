@@ -18,7 +18,9 @@ import { buildPartners } from "./wiring/partners.js";
 import { registerPrivacyPorts } from "./wiring/privacy.js";
 import { registerInAppChannel } from "./wiring/notifications.js";
 import { mountClient } from "./wiring/client.js";
-import { buildEngagement, engagementCapabilities, engagementRoutes } from "./wiring/engagement.js";
+import { buildEngagement, buildUserStream, engagementCapabilities, engagementRoutes } from "./wiring/engagement.js";
+import { registerUserStreamRoutes } from "./workspace/engagement/index.js";
+import type { UserStreamService } from "./workspace/engagement/index.js";
 import { sql } from "kysely";
 import type { Config } from "./platform/config/index.js";
 import { createDb } from "./platform/db/index.js";
@@ -97,6 +99,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
   let started = false;
   /** WS-03 open streams (web role), ended on stop so the listener can close. */
   let streams: StreamService | undefined;
+  /** WS-05 open user streams (web role), ended on stop as the WS-03 ones. */
+  let userStreams: UserStreamService | undefined;
 
   try {
     // Tiers 1–4 of the platform: constructed only, no I/O (queues are defined, not created).
@@ -151,7 +155,9 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
 
       // WS-01 / WS-02 / WS-04 / WS-05 / WS-07: the ChloroFilOS contract surface (doc 13 §6 Surface A).
       const notifications = engagementCapabilities(engagement);
-      const store = createStoreHandlers({ repository, access, basePath: CONTRACT_BASE });
+      // WS-01 / WS-02 writes record their WS-05 activity and watch notices before they commit (OQ-87).
+      const recorded = engagement.recording(repository);
+      const store = createStoreHandlers({ repository: recorded, access, basePath: CONTRACT_BASE });
       // WS-06: the assistant is offered only with an AP-19 driver and the AI flag on at start
       // (no provider is approved yet, OQ-47 and OQ-85); the flag is read only when a driver is set.
       const llm = createLlm(config);
@@ -182,7 +188,7 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
             (await membershipOf(tx, caller, ws))?.provisioned ?? false),
         },
       });
-      const sync = createSyncHandlers({ repository, access });
+      const sync = createSyncHandlers({ repository: recorded, access });
       // WS-04 with named staff (OQ-81): who a card may be shared with, read as the system actor (name, status and roles only).
       const people: SharePeople = {
         find: userId => db.withTransaction({ kind: "system" }, async tx => {
@@ -198,12 +204,15 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         repository, access, revalidate: revalidateWith(iam.authenticator), tickets: createStreamTickets(db),
       });
       streams = stream;
+      const userStream = buildUserStream(db, iam.authenticator);
+      userStreams = userStream;
       await mountContractSurface(app.server, {
         iam,
         bodyLimit: CONTRACT_BODY_LIMIT,
         routes: [...contractRoutes({ directory, store, sync, share: shareHandlers }), ...engagementRoutes(engagement.handlers)],
         mount: (scope, csrf) => {
           registerStreamRoutes(scope, { stream, authenticator: iam.authenticator, csrf });
+          registerUserStreamRoutes(scope, { stream: userStream, authenticator: iam.authenticator, csrf });
           if (assistantOn) {
             registerAssistantRoutes(scope, { assistant: createAssistant({ llm, enabled: aiFlag, access }), authenticator: iam.authenticator, csrf });
           }
@@ -266,6 +275,7 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       try {
         // A hijacked stream response is never "in flight" to Fastify; end them first.
         streams?.closeAll();
+        userStreams?.closeAll();
         await built.server.close();
       } finally {
         try {

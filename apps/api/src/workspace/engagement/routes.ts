@@ -48,8 +48,9 @@ import type { ConnectorDecl } from "./connectors.js";
 import { DEFAULT_PREFERENCES, isDateTime, parseNotificationCreate, parsePreferences, SCHEDULE_KEY } from "./notifications.js";
 import type { Notifier } from "./notifications.js";
 import { directory } from "./people.js";
+import { listedNotification } from "./userevents.js";
 import { listedWatch } from "./watches.js";
-import type { Audience, ChannelRow, ChannelTarget, EngagementRepository, EngagementTx, InboxNotification, PendingNotification } from "./types.js";
+import type { Audience, ChannelRow, ChannelTarget, EngagementRepository, EngagementTx, PendingNotification } from "./types.js";
 
 export interface EngagementHandlers {
   listPeople: Handler;
@@ -146,22 +147,6 @@ function pageOf<T extends { id: string }>(rows: T[], limit: number): { rows: T[]
 
 const isAnswer = (value: unknown): value is HandlerResponse =>
   isPlainObject(value) && typeof value["status"] === "number" && isPlainObject(value["headers"]);
-
-function listedNotification(row: InboxNotification): Record<string, unknown> {
-  return {
-    id: row.id,
-    workspaceId: row.workspaceId,
-    kind: row.kind,
-    level: row.level,
-    text: row.text,
-    ...(row.cardId === null ? {} : { cardId: row.cardId }),
-    ...(row.action === null ? {} : { action: row.action }),
-    // The sender's id only: the client names people from listPeople (behaviour 4).
-    ...(row.actorUserId === null ? {} : { actor: { id: row.actorUserId } }),
-    createdAt: row.createdAt,
-    readAt: row.readAt,
-  };
-}
 
 function listedScheduled(row: PendingNotification): Record<string, unknown> {
   return {

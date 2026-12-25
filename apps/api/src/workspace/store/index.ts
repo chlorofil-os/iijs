@@ -54,5 +54,6 @@ export type {
   WorkspaceRecord,
   WorkspaceRepository,
   WorkspaceTx,
+  WriteNote,
   WriteOutcome,
 } from "./types.js";

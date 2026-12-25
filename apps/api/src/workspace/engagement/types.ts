@@ -168,6 +168,20 @@ export interface DeliveryRow {
   createdAt: string;
 }
 
+/** The CloudEvents types of the user stream (asyncapi channel userStream), `user.reset` aside. */
+export type UserEventType = "notification.created" | "notification.read" | "notification.deleted" | "watch.changed" | "watch.deleted";
+
+/** One event of a user's feed (workspace.user_events). */
+export interface UserEventRow {
+  /** The stream position: a decimal string. */
+  id: string;
+  userId: string;
+  type: UserEventType;
+  data: Record<string, unknown>;
+  /** ISO 8601 UTC. */
+  at: string;
+}
+
 export interface ActivityQuery {
   /** Only entries older than this id (the cursor). */
   before?: string;
@@ -257,6 +271,15 @@ export interface EngagementTx {
    * `upTo`, oldest first (created_at, then id).
    */
   digestRows(channelId: string, upTo: string): Promise<DeliveryRow[]>;
+
+  /** The user stream (migration 0055): appends one event to `userId`'s feed, in this transaction. */
+  appendUserEvent(userId: string, type: UserEventType, data: Record<string, unknown>): Promise<void>;
+  /** The user's events after position `after`, oldest first, at most `limit`. */
+  userEventsAfter(userId: string, after: string, limit: number): Promise<UserEventRow[]>;
+  /** Whether the feed replays from `position`: "0", or an event of the user still kept. */
+  userEventKept(userId: string, position: string): Promise<boolean>;
+  /** The position of the user's newest event; "0" without one. */
+  userEventHead(userId: string): Promise<string>;
 
   /**
    * IAM-10: removes what is the user's own, in the caller's transaction (the user's own actor on `DELETE /me`): the

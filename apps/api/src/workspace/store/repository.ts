@@ -195,6 +195,7 @@ function workspaceTx(trx: Db, workspaceId: string, created: boolean, documentRev
     created,
     documentRev,
     sequence,
+    db: trx,
 
     async getCard(id) {
       const row = await cardQuery(trx, workspaceId).where("card_id", "=", id).executeTakeFirst();

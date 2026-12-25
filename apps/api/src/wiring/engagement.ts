@@ -9,15 +9,19 @@
 // OQ-82). Web Push is offered only when AP-01 has the three WEB_PUSH_* keys; without them the
 // server starts as before and offers the inbox and the webhook.
 //
-// Not declared: the feature `activity`. Its route is mounted, but no WS-01 / WS-02 write records
-// activity yet (`recordWrites` has no caller), so the feed and the card watches stay empty. The
-// per-user stream (`GET /me/stream`) has no unit (doc 11 OQ-82).
+// The WS-01 card and document handlers and the WS-02 push write through `Engagement.recording`, so
+// each write transaction records its activity entry and the watchers' notifications before it
+// commits; the feature `activity` is declared. The per-user stream (`GET /me/stream`, with its
+// ticket route) is mounted beside the WS-03 routes (OQ-87). Not sent: `activity.appended` on the
+// workspace stream (doc 27).
 import type { Config } from "../platform/config/index.js";
 import type { Database } from "../platform/db/index.js";
 import type { Users } from "../iam/users/index.js";
 import type { WorkspaceAccess, WorkspaceRepository } from "../workspace/store/index.js";
-import { createEngagement, createEngagementRepository, workspaceAudience } from "../workspace/engagement/index.js";
-import type { Engagement, EngagementHandlers, WebPushKeys } from "../workspace/engagement/index.js";
+import { createEngagement, createEngagementRepository, createUserStreamService, userEventsPurger, workspaceAudience } from "../workspace/engagement/index.js";
+import type { Engagement, EngagementHandlers, UserStreamService, WebPushKeys } from "../workspace/engagement/index.js";
+import { createStreamTickets, revalidateWith } from "../workspace/stream/index.js";
+import type { Authenticator } from "../iam/sessions/index.js";
 import type { ContractRoute } from "./contract.js";
 import type { PlatformUnits } from "./platform.js";
 
@@ -33,6 +37,8 @@ export function buildEngagement(config: Config, db: Database, platform: Platform
   users: Pick<Users, "listUsers">;
 }): Engagement {
   const webPush = webPushKeys(config);
+  // AP-20: the user stream keeps its events USER_EVENT_RETENTION_DAYS (migration 0055).
+  platform.housekeeping.registerPurger(userEventsPurger(db));
   return createEngagement({
     repository: createEngagementRepository(db),
     store: units.store,
@@ -44,11 +50,19 @@ export function buildEngagement(config: Config, db: Database, platform: Platform
   });
 }
 
-/** /capabilities: the feature and the `notifications` member (contract NotificationsInfo). */
-export function engagementCapabilities(engagement: Engagement): { features: { notifications: true }; notifications: Record<string, unknown> } {
+/** The per-user stream (`GET /me/stream`, OQ-87): the feed in the database, tickets in WS-03's table, sessions through IAM-04. */
+export function buildUserStream(db: Database, authenticator: Pick<Authenticator, "principalOfSession">): UserStreamService {
+  return createUserStreamService({ repository: createEngagementRepository(db), revalidate: revalidateWith(authenticator), tickets: createStreamTickets(db) });
+}
+
+/**
+ * /capabilities: the features `notifications` and `activity` (the WS-01 / WS-02 writes are recorded,
+ * `Engagement.recording`) and the `notifications` member (contract NotificationsInfo).
+ */
+export function engagementCapabilities(engagement: Engagement): { features: { notifications: true; activity: true }; notifications: Record<string, unknown> } {
   const webPush = engagement.webPush();
   return {
-    features: { notifications: true },
+    features: { notifications: true, activity: true },
     notifications: { connectors: engagement.connectors(), ...(webPush === null ? {} : { webPush }) },
   };
 }

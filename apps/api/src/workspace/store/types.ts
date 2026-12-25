@@ -3,7 +3,7 @@
 // card rows are the truth: the L0 document is built from them on read and written into them on
 // PUT (contract putDocument: "At L1+ the server derives card records from `tree`, tombstones cards
 // missing from the new tree"). Only `ui` is kept beside the cards.
-import type { Actor } from "../../platform/db/index.js";
+import type { Actor, Db } from "../../platform/db/index.js";
 
 /**
  * Limits the store enforces and `/capabilities` declares (WS-01 behaviour 6). Values follow the
@@ -110,6 +110,15 @@ export interface StoredOutcome {
  */
 export type RevCondition = { kind: "absent" } | { kind: "any" } | { kind: "oneOf"; revs: string[] };
 
+/**
+ * What the writes that follow in a transaction were (WS-05 activity, OQ-87): the client tool call
+ * that made them (contract WriteMeta) or a whole-document replace.
+ */
+export interface WriteNote {
+  meta?: { tool: string; auditId?: string; caller: string };
+  operation?: "replace";
+}
+
 export type WriteOutcome<T> =
   | { outcome: "done"; value: T }
   | { outcome: "missing" }
@@ -129,6 +138,13 @@ export interface WorkspaceTx {
   readonly documentRev: string;
   /** The workspace change sequence as the transaction opened. */
   readonly sequence: string;
+  /** The AP-02 transaction underneath (a post-write hook writes in it); absent in memory. */
+  readonly db?: Db;
+  /**
+   * Describes the card writes that follow (WS-05 activity): a no-op unless AP-00 wrapped the
+   * repository with a write recorder, so callers write `tx.annotate?.(note)`.
+   */
+  annotate?(note: WriteNote): void;
   getCard(id: string): Promise<CardRow | null>;
   getTombstone(id: string): Promise<TombstoneRow | null>;
   /** Live children ordered by (orderKey, id) bytewise (WS-01 behaviour 1). */

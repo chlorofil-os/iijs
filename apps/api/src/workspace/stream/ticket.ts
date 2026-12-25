@@ -31,20 +31,22 @@ const TICKET = /^[A-Za-z0-9_-]{16,128}$/;
 
 /** What a ticket is issued for, and what a redeemed ticket gives the stream. */
 export interface TicketGrant {
-  readonly ws: string;
+  /** The workspace of an L3 stream; null for the WS-05 user stream (`GET /me/stream`, migration 0055). */
+  readonly ws: string | null;
   /** The IAM-04 session the ticket was issued under; the stream re-validates it. */
   readonly sessionId: string;
   readonly userId: string;
 }
 
 export interface StreamTickets {
-  /** A new single-use ticket for `grant.ws`, valid for STREAM_TICKET_SECONDS. */
+  /** A new single-use ticket for `grant.ws` (null: the user stream), valid for STREAM_TICKET_SECONDS. */
   issue(grant: TicketGrant): Promise<{ ticket: string; expiresAt: string }>;
   /**
-   * The grant of `ticket` for workspace `ws`, or null when it is unknown, spent, expired or was
-   * issued for another workspace. The ticket is spent by this call whatever the answer.
+   * The grant of `ticket` for workspace `ws` (null: the user stream), or null when it is unknown,
+   * spent, expired or was issued for another stream. The ticket is spent by this call whatever the
+   * answer.
    */
-  redeem(ticket: string, ws: string): Promise<TicketGrant | null>;
+  redeem(ticket: string, ws: string | null): Promise<TicketGrant | null>;
 }
 
 /** ISO 8601 UTC with milliseconds (contract StreamTicket.expiresAt, format date-time). */

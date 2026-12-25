@@ -50,6 +50,8 @@ const OPERATIONS: ReadonlyArray<readonly ["GET" | "POST" | "PUT" | "PATCH" | "DE
   ["GET", "/me/watches"],
   ["POST", "/me/watches"],
   ["DELETE", `/me/watches/${ID}`],
+  ["GET", "/me/stream"],
+  ["POST", "/me/stream-ticket"],
 ];
 
 function vapid(): Record<string, string> {
@@ -73,9 +75,8 @@ describe("AP-00: WS-05 engagement on the contract surface", () => {
     const server = await web();
     try {
       const body = await capabilities(server);
-      expect(body.features).toMatchObject({ notifications: true, streamTicket: true });
-      // No WS-01 / WS-02 write records activity yet: the feature is not declared.
-      expect(body.features["activity"]).toBeUndefined();
+      // The WS-01 / WS-02 writes record their activity (OQ-87): the feature is declared.
+      expect(body.features).toMatchObject({ notifications: true, activity: true, streamTicket: true });
       expect(body.notifications?.connectors.map((c) => c.kind)).toEqual(["inApp", "webhook"]);
       expect(body.notifications?.webPush).toBeUndefined();
     } finally {

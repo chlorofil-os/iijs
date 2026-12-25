@@ -2868,9 +2868,9 @@ export interface WorkspaceStreamTickets {
    */
   user_id: string;
   /**
-   * Workspace the ticket opens a stream of (workspace.workspaces); the rows go with the workspace.
+   * Workspace the ticket opens a stream of (workspace.workspaces); the rows go with the workspace. NULL for a ticket of the user stream (GET /me/stream), which opens no workspace stream.
    */
-  workspace_id: string;
+  workspace_id: string | null;
 }
 
 export interface WorkspaceTombstones {
@@ -2890,6 +2890,29 @@ export interface WorkspaceTombstones {
    * Workspace the deleted card belonged to (workspace.workspaces); the rows go with the workspace.
    */
   workspace_id: string;
+}
+
+export interface WorkspaceUserEvents {
+  /**
+   * The CloudEvent data as sent (contract Notification, Watch, or the ids of the change); never a credential or another person's contact data.
+   */
+  event_data: Json;
+  /**
+   * CloudEvents type of the event: notification.created, notification.read, notification.deleted, watch.changed or watch.deleted.
+   */
+  event_type: string;
+  /**
+   * UTC instant the event was written (the CloudEvent time); set by the database default.
+   */
+  occurred_at: Generated<string>;
+  /**
+   * Primary key and stream position: drawn from workspace.user_event_sequence after the writer locked the user, so the events of one user commit in id order.
+   */
+  user_event_id: Generated<Int8>;
+  /**
+   * User whose feed the event is in (iam.users.user_id, by id only).
+   */
+  user_id: string;
 }
 
 export interface WorkspaceWatches {
@@ -3040,6 +3063,7 @@ export interface DB {
   "workspace.scheduled_notifications": WorkspaceScheduledNotifications;
   "workspace.stream_tickets": WorkspaceStreamTickets;
   "workspace.tombstones": WorkspaceTombstones;
+  "workspace.user_events": WorkspaceUserEvents;
   "workspace.watches": WorkspaceWatches;
   "workspace.workspaces": WorkspaceWorkspaces;
 }

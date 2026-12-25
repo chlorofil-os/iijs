@@ -179,6 +179,19 @@ function cardResponse(status: number, card: CardRow, headers: Record<string, str
 
 const PATCHABLE = ["title", "autoTitle", "data", "capabilities", "tile", "binned"];
 
+/**
+ * The contract WriteMeta of a document PUT, when the body carries a well-formed one (it is never
+ * stored with the document; WS-05 records it in the activity feed).
+ */
+function metaOf(body: unknown): { meta?: { tool: string; auditId?: string; caller: string } } {
+  const meta = isPlainObject(body) ? body["meta"] : undefined;
+  if (!isPlainObject(meta)) return {};
+  const { tool, caller, auditId } = meta;
+  if (typeof tool !== "string" || chars(tool) > 60 || typeof caller !== "string" || chars(caller) > 128) return {};
+  if (auditId !== undefined && (typeof auditId !== "string" || chars(auditId) > 128)) return {};
+  return { meta: { tool, caller, ...(typeof auditId === "string" ? { auditId } : {}) } };
+}
+
 /** RFC 7396. */
 function mergePatch(target: unknown, patch: unknown): unknown {
   if (!isPlainObject(patch)) return patch;
@@ -303,6 +316,7 @@ export function createStoreHandlers({ repository, limits, basePath = "", access 
             if (!atLeast(held, "editor")) return roleTooLow(held, "replace the document");
           }
           if (!revHolds(condition, tx.documentRev)) return preconditionFailed(tx.documentRev === "0" ? null : tx.documentRev);
+          tx.annotate?.({ operation: "replace", ...metaOf(body) });
           await replaceTree(tx, document.tree);
           const rev = await tx.touch({ ui: document.ui ?? null, title: rootTitle });
           return json(condition.kind === "absent" ? 201 : 200, { rev }, { etag: etagOf(rev) });

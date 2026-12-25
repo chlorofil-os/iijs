@@ -13,7 +13,8 @@
 //    COM-*, AI-5 anomalies),
 //  - lets WS-07 list `connectors()` under /capabilities `notifications` (with `webPush()` as its
 //    `webPush` member) and declare the features `activity` and `notifications`,
-//  - calls `recordWrites` from the WS-01 / WS-02 writes (confirm: those units take no such hook yet).
+//  - wraps the workspace repository of the WS-01 handlers and the WS-02 push with `recording`, so
+//    each write transaction calls `recordWrites` before it commits (recording.ts, OQ-87).
 //
 // Apart from the Engagement, AP-00 registers on AP-13 the in-app channel (`createInAppChannel`, doc 14
 // §6 `InAppChannel`), which writes every notification AP-13 queues into the recipient's inbox, and on
@@ -35,6 +36,7 @@ import type { EngagementHandlers } from "./routes.js";
 import type { Audience, EngagementRepository, FetchLike } from "./types.js";
 import { defaultTargetPolicy, guardedFetch, targetProblem } from "./targets.js";
 import type { TargetPolicy } from "./targets.js";
+import { recordingRepository } from "./recording.js";
 import { watchNotices } from "./watches.js";
 import { webPushSender } from "./webpush.js";
 import type { WebPushKeys } from "./webpush.js";
@@ -51,12 +53,17 @@ export { SubscriptionGone, encryptPushPayload, vapidAuthorization, webPushSender
 export type { PushPayload, PushSender, PushTarget, WebPushKeys } from "./webpush.js";
 export { ALLOWED_PORTS, TargetRefused, checkTarget, defaultTargetPolicy, guardedFetch, isPublicAddress, systemResolver, targetProblem } from "./targets.js";
 export type { CheckedTarget, ResolvedAddress, Resolver, TargetPolicy } from "./targets.js";
-export { createEngagementRepository } from "./repository.js";
+export { USER_EVENT_RETENTION_DAYS, createEngagementRepository, userEventsPurger } from "./repository.js";
+export { recordingRepository } from "./recording.js";
+export type { RecordWritesPort, RecordingOptions } from "./recording.js";
+export { listedNotification, withUserEvents } from "./userevents.js";
+export { createUserStreamService, registerUserStreamRoutes, userCloudEvent } from "./userstream.js";
+export type { UserStreamOptions, UserStreamRouteOptions, UserStreamService } from "./userstream.js";
 export { createInMemoryEngagementRepository } from "./memory.js";
 export type { InMemoryEngagementRepository, InMemoryEngagementState } from "./memory.js";
 export type { RecordWritesInput, WriteMeta, WriteRecord } from "./activity.js";
 export type { EngagementHandlers } from "./routes.js";
-export type { Audience, EngagementRepository, EngagementTx, FetchLike, Person } from "./types.js";
+export type { Audience, EngagementRepository, EngagementTx, FetchLike, Person, UserEventRow, UserEventType } from "./types.js";
 
 /** What a domain module sends (specs/19 WS-05 LLD). */
 export interface NotifyInput {
@@ -114,6 +121,11 @@ export interface Engagement {
   cancel(tx: Db | null, workspaceId: string, key: string): Promise<void>;
   /** Records applied writes: one activity entry, and the watchers' notifications. */
   recordWrites(tx: Db | null, input: RecordWritesInput): Promise<void>;
+  /**
+   * `store` with every write transaction recording its card writes through `recordWrites` before
+   * it commits (recording.ts): AP-00 gives it to the WS-01 handlers and the WS-02 push (OQ-87).
+   */
+  recording(store: WorkspaceRepository): WorkspaceRepository;
   /** The connectors to declare under /capabilities `notifications.connectors`. */
   connectors(): Connector[];
   /** /capabilities `notifications.webPush` (contract NotificationsInfo); null without VAPID keys. */
@@ -163,7 +175,7 @@ export function createEngagement(deps: EngagementDeps): Engagement {
     newId,
   });
 
-  return {
+  const engagement: Engagement = {
     handlers,
 
     async notify(tx, input) {
@@ -201,10 +213,15 @@ export function createEngagement(deps: EngagementDeps): Engagement {
       });
     },
 
+    recording(store) {
+      return recordingRepository(store, { record: (tx, input) => engagement.recordWrites(tx, input), log });
+    },
+
     connectors: () => contractConnectors(declared, push !== undefined),
 
     webPush: () => (push === undefined ? null : { vapidPublicKey: push.vapidPublicKey }),
 
     queues: { deliver: notifier.deliverQueue, channel: notifier.channelQueue },
   };
+  return engagement;
 }

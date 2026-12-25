@@ -10,6 +10,7 @@
 import { sql } from "kysely";
 import type { RawBuilder } from "kysely";
 import type { Actor, Database, Db } from "../../platform/db/index.js";
+import type { Purger } from "../../platform/housekeeping/index.js";
 import type {
   ActivityRow,
   ChannelRow,
@@ -23,8 +24,11 @@ import type {
   Preferences,
   PushSubscriptionRow,
   Recipients,
+  UserEventRow,
+  UserEventType,
   WatchRow,
 } from "./types.js";
+import { withUserEvents } from "./userevents.js";
 
 /** The actor of a repository built without one: `system`, the fan-out and delivery jobs. */
 const SYSTEM: Actor = { kind: "system" };
@@ -596,7 +600,39 @@ function engagementTx(trx: Db): EngagementTx {
       return result.map(deliveryOf);
     },
 
+    async appendUserEvent(userId, type, data) {
+      // The user's events commit in id order: the lock waits for an earlier writer of this user's feed.
+      await sql`select pg_advisory_xact_lock(hashtextextended(${`workspace.user_events:${userId}`}, 0))`.execute(trx);
+      await sql`insert into workspace.user_events (user_id, event_type, event_data) values (${userId}, ${type}, ${jsonb(data)})`.execute(trx);
+    },
+
+    async userEventsAfter(userId, after, limit) {
+      const result = await rows(
+        trx,
+        sql<{ id: string; user_id: string; event_type: string; event_data: Record<string, unknown>; at: string }>`
+          select user_event_id::text as id, user_id, event_type, event_data, ${iso("occurred_at")} as at
+            from workspace.user_events
+           where user_id = ${userId} and user_event_id > ${after}::bigint
+           order by user_event_id
+           limit ${limit}`,
+      );
+      return result.map((row): UserEventRow => ({ id: row.id, userId: row.user_id, type: row.event_type as UserEventType, data: row.event_data, at: row.at }));
+    },
+
+    async userEventKept(userId, position) {
+      if (position === "0") return true;
+      const row = await first(trx, sql<{ kept: boolean }>`select exists (
+          select 1 from workspace.user_events where user_id = ${userId} and user_event_id = ${position}::bigint) as kept`);
+      return row?.kept === true;
+    },
+
+    async userEventHead(userId) {
+      const row = await first(trx, sql<{ head: string }>`select coalesce(max(user_event_id), 0)::text as head from workspace.user_events where user_id = ${userId}`);
+      return row?.head ?? "0";
+    },
+
     async removeUserData(userId) {
+      await sql`delete from workspace.user_events where user_id = ${userId}`.execute(trx);
       // Each statement is under the owner policies of 0050; the delivery-log rows of a subscription or a channel go
       // with it (on delete cascade).
       await sql`delete from workspace.push_subscriptions where user_id = ${userId}`.execute(trx);
@@ -614,6 +650,35 @@ function engagementTx(trx: Db): EngagementTx {
 export function createEngagementRepository(db: Database, actor: Actor = SYSTEM): EngagementRepository {
   return {
     as: (next) => createEngagementRepository(db, next),
-    run: (trx, fn) => (trx !== null ? fn(engagementTx(trx)) : db.withTransaction(actor, (own) => fn(engagementTx(own)))),
+    run: (trx, fn) => (trx !== null ? fn(withUserEvents(engagementTx(trx))) : db.withTransaction(actor, (own) => fn(withUserEvents(engagementTx(own))))),
+  };
+}
+
+/** How long the user stream keeps an event (migration 0055). (confirm, OQ-87) */
+export const USER_EVENT_RETENTION_DAYS = 7;
+const USER_EVENT_PURGE_BATCH = 1000;
+
+/** AP-20: deletes the user stream events older than USER_EVENT_RETENTION_DAYS, as `system`, in batches. */
+export function userEventsPurger(db: Database): Purger {
+  return {
+    name: "workspace.user-events",
+    schedule: "23 * * * *",
+    async run(_now, onBatch) {
+      let purged = 0;
+      for (;;) {
+        const deleted = await db.withTransaction(SYSTEM, (trx) =>
+          affected(
+            trx,
+            sql`delete from workspace.user_events where user_event_id in (
+                select user_event_id from workspace.user_events
+                 where occurred_at < now() - make_interval(days => ${USER_EVENT_RETENTION_DAYS})
+                 order by user_event_id limit ${USER_EVENT_PURGE_BATCH})`,
+          ),
+        );
+        purged += deleted;
+        if (deleted > 0) onBatch?.(deleted);
+        if (deleted < USER_EVENT_PURGE_BATCH) return { purged };
+      }
+    },
   };
 }

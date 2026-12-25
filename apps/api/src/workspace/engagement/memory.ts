@@ -13,8 +13,10 @@ import type {
   PendingNotification,
   Preferences,
   PushSubscriptionRow,
+  UserEventRow,
   WatchRow,
 } from "./types.js";
+import { withUserEvents } from "./userevents.js";
 
 export interface InMemoryEngagementState {
   activity: Map<string, ActivityRow>;
@@ -25,6 +27,8 @@ export interface InMemoryEngagementState {
   preferences: Map<string, Preferences>;
   push: Map<string, PushSubscriptionRow>;
   deliveries: Map<string, DeliveryRow>;
+  /** The user stream feed (migration 0055), oldest first; ids from one counter across users. */
+  userEvents: UserEventRow[];
 }
 
 export interface InMemoryEngagementRepository extends EngagementRepository {
@@ -52,7 +56,9 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
     preferences: new Map(),
     push: new Map(),
     deliveries: new Map(),
+    userEvents: [],
   };
+  let userEventSeq = 0;
 
   const tx: EngagementTx = {
     db: null,
@@ -251,7 +257,26 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
         .map(copy);
     },
 
+    async appendUserEvent(userId, type, data) {
+      userEventSeq++;
+      state.userEvents.push({ id: String(userEventSeq), userId, type, data: copy(data), at: new Date().toISOString() });
+    },
+
+    async userEventsAfter(userId, after, limit) {
+      const from = BigInt(after);
+      return state.userEvents.filter((e) => e.userId === userId && BigInt(e.id) > from).slice(0, limit).map(copy);
+    },
+
+    async userEventKept(userId, position) {
+      return position === "0" || state.userEvents.some((e) => e.userId === userId && e.id === position);
+    },
+
+    async userEventHead(userId) {
+      return state.userEvents.filter((e) => e.userId === userId).at(-1)?.id ?? "0";
+    },
+
     async removeUserData(userId) {
+      state.userEvents = state.userEvents.filter((e) => e.userId !== userId);
       const gone = new Set<string>();
       for (const [id, sub] of state.push) {
         if (sub.userId !== userId) continue;
@@ -274,7 +299,7 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
   const repository: InMemoryEngagementRepository = {
     state,
     as: () => repository,
-    run: (_trx, fn) => fn(tx),
+    run: (_trx, fn) => fn(withUserEvents(tx)),
   };
   return repository;
 }

@@ -2,7 +2,8 @@
  * WS-05, against the migrated dev database (migration 0055, OQ-87): the user stream feed under its RLS, and the
  * activity a WS-01 write records in its own transaction. A user reads their own events only; an inbox row the worker
  * writes (system) and a watch another user removes are events of the right user, in id order; the account's deletion
- * takes its events. A card write records its activity as the writer's actor, and a record that fails in SQL is rolled
+ * takes its events. Two transactions writing the events of the same users in opposite orders both commit (the feed
+ * locks are taken ascending, up front). A card write records its activity as the writer's actor, and a record that fails in SQL is rolled
  * back to its savepoint while the write commits.
  */
 import { randomInt, randomUUID } from "node:crypto";
@@ -82,6 +83,41 @@ describe("workspace.user_events (migration 0055)", () => {
 
     await createEngagementRepository(db, ada.actor).run(null, (tx) => tx.removeUserData(ada.userId));
     expect(await eventsOf(SYSTEM, ada.userId)).toEqual([]);
+  });
+});
+
+describe("the feed locks of several users (OQ-87)", () => {
+  it("two transactions writing the events of {A, B} and {B, A} at once both commit", async () => {
+    const [a, b] = [(await person()).userId, (await person()).userId].sort() as [string, string];
+    const repository = createEngagementRepository(db);
+    const writer = (order: string[]) =>
+      repository.run(null, async (tx) => {
+        // A deadlock would be found after deadlock_timeout; a lock wait past this fails the test too.
+        await sql`set local lock_timeout = '10s'`.execute(tx.db);
+        await tx.lockUserFeeds(order);
+        for (const userId of order) {
+          await tx.appendUserEvent(userId, "notification.deleted", { id: `${order.join(">")}:${userId}` });
+          // Both transactions are in flight while the other's events are written.
+          await sql`select pg_sleep(0.3)`.execute(tx.db);
+        }
+      });
+    await expect(Promise.all([writer([a, b]), writer([b, a])])).resolves.toBeDefined();
+    for (const userId of [a, b]) {
+      const events = await eventsOf(SYSTEM, userId);
+      expect(events.map((e) => e.data["id"]).sort()).toEqual([`${a}>${b}:${userId}`, `${b}>${a}:${userId}`].sort());
+    }
+  });
+
+  it("a feed lock asked for after a higher one is held is refused, never waited for", async () => {
+    const [a, b] = [randomUUID(), randomUUID()].sort() as [string, string];
+    await expect(
+      createEngagementRepository(db).run(null, async (tx) => {
+        await tx.lockUserFeeds([b]);
+        await tx.lockUserFeeds([a]);
+      }),
+    ).rejects.toThrow(/ascending user id order/);
+    // Asked for together, in any order, they are taken.
+    await createEngagementRepository(db).run(null, (tx) => tx.lockUserFeeds([b, a, b]));
   });
 });
 

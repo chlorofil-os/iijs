@@ -272,7 +272,13 @@ export interface EngagementTx {
    */
   digestRows(channelId: string, upTo: string): Promise<DeliveryRow[]>;
 
-  /** The user stream (migration 0055): appends one event to `userId`'s feed, in this transaction. */
+  /**
+   * The user stream (migration 0055): takes the feed locks of `userIds` not yet held by this
+   * transaction, ascending (userevents.ts). A transaction that writes several users' events asks
+   * for all of them before its first event; one that sorts before a lock already held is refused.
+   */
+  lockUserFeeds(userIds: readonly string[]): Promise<void>;
+  /** Appends one event to `userId`'s feed, in this transaction, under its feed lock. */
   appendUserEvent(userId: string, type: UserEventType, data: Record<string, unknown>): Promise<void>;
   /** The user's events after position `after`, oldest first, at most `limit`. */
   userEventsAfter(userId: string, after: string, limit: number): Promise<UserEventRow[]>;

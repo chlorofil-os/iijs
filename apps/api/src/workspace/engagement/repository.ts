@@ -28,7 +28,7 @@ import type {
   UserEventType,
   WatchRow,
 } from "./types.js";
-import { withUserEvents } from "./userevents.js";
+import { feedLocksToTake, withUserEvents } from "./userevents.js";
 
 /** The actor of a repository built without one: `system`, the fan-out and delivery jobs. */
 const SYSTEM: Actor = { kind: "system" };
@@ -268,6 +268,23 @@ const pushOf = (r: PushSelect): PushSubscriptionRow => ({
 });
 
 // ---------------------------------------------------------------- the transaction
+
+/** The user feed locks each open transaction holds (they end with it). */
+const feedLocksHeld = new WeakMap<Db, Set<string>>();
+
+/** Takes the feed locks of `userIds` this transaction does not hold yet, ascending (userevents.ts). */
+async function lockUserFeeds(trx: Db, userIds: readonly string[]): Promise<void> {
+  let held = feedLocksHeld.get(trx);
+  if (held === undefined) {
+    held = new Set();
+    feedLocksHeld.set(trx, held);
+  }
+  for (const id of feedLocksToTake(held, userIds)) {
+    // The user's events commit in id order: the lock waits for an earlier writer of this user's feed.
+    await sql`select pg_advisory_xact_lock(hashtextextended(${`workspace.user_events:${id}`}, 0))`.execute(trx);
+    held.add(id);
+  }
+}
 
 function engagementTx(trx: Db): EngagementTx {
   return {
@@ -600,9 +617,10 @@ function engagementTx(trx: Db): EngagementTx {
       return result.map(deliveryOf);
     },
 
+    lockUserFeeds: (userIds) => lockUserFeeds(trx, userIds),
+
     async appendUserEvent(userId, type, data) {
-      // The user's events commit in id order: the lock waits for an earlier writer of this user's feed.
-      await sql`select pg_advisory_xact_lock(hashtextextended(${`workspace.user_events:${userId}`}, 0))`.execute(trx);
+      await lockUserFeeds(trx, [userId]);
       await sql`insert into workspace.user_events (user_id, event_type, event_data) values (${userId}, ${type}, ${jsonb(data)})`.execute(trx);
     },
 

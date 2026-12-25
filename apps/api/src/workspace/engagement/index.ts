@@ -37,7 +37,7 @@ import type { Audience, EngagementRepository, FetchLike } from "./types.js";
 import { defaultTargetPolicy, guardedFetch, targetProblem } from "./targets.js";
 import type { TargetPolicy } from "./targets.js";
 import { recordingRepository } from "./recording.js";
-import { watchNotices } from "./watches.js";
+import { lockWatchFeeds, watchNotices } from "./watches.js";
 import { webPushSender } from "./webpush.js";
 import type { WebPushKeys } from "./webpush.js";
 
@@ -214,7 +214,15 @@ export function createEngagement(deps: EngagementDeps): Engagement {
     },
 
     recording(store) {
-      return recordingRepository(store, { record: (tx, input) => engagement.recordWrites(tx, input), log });
+      return recordingRepository(store, {
+        record: (tx, input) => engagement.recordWrites(tx, input),
+        prepare: (db, inputs) =>
+          repository.run(db, async (etx) => {
+            const writes = inputs.flatMap((input) => input.writes);
+            await lockWatchFeeds(etx, inputs[0]?.workspaceId ?? "", writes);
+          }),
+        log,
+      });
     },
 
     connectors: () => contractConnectors(declared, push !== undefined),

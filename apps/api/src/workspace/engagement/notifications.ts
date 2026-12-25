@@ -377,6 +377,8 @@ export function createNotifier(deps: NotifierDeps): Notifier {
     const dropped = pending.recipients.workspace === true ? 0 : named.length - users.length;
     if (dropped > 0) log.info("notification recipients without access skipped", { workspace_id: workspaceId, kind: body.kind, skipped: dropped });
     const at = now();
+    // Several users' inboxes in one transaction: all their feed locks first, ascending (userevents.ts).
+    await tx.lockUserFeeds(users);
     for (const userId of new Set(users)) {
       const preferences = (await tx.getPreferences(userId)) ?? DEFAULT_PREFERENCES;
       let notificationId: string | null = null;

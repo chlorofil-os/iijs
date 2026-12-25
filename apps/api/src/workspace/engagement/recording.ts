@@ -161,6 +161,11 @@ function recorder(tx: WorkspaceTx) {
 
 export interface RecordingOptions {
   record: RecordWritesPort;
+  /**
+   * Before the first entry, takes what all the entries of the transaction will need at once (the
+   * user feed locks of the watches they remove, in ascending order). Fails as a record fails.
+   */
+  prepare?: (db: Db, inputs: readonly RecordWritesInput[]) => Promise<void>;
   log?: Logger;
 }
 
@@ -182,11 +187,26 @@ export function recordingRepository(inner: WorkspaceRepository, options: Recordi
       return inner.transact(id, transactOptions, async (tx) => {
         const { wrapped, inputs } = recorder(tx);
         const result = await fn(wrapped);
-        for (const input of await inputs(tx.workspaceId, userOf(actor))) await recordSafely(tx.db ?? null, input);
+        const entries = await inputs(tx.workspaceId, userOf(actor));
+        if (entries.length > 0 && tx.db !== undefined && options.prepare !== undefined) await prepareSafely(tx.db, entries);
+        for (const input of entries) await recordSafely(tx.db ?? null, input);
         return result;
       });
     },
   };
+
+  /** Prepares the entries; a failure is rolled back to a savepoint and logged, never thrown. */
+  async function prepareSafely(db: Db, entries: readonly RecordWritesInput[]): Promise<void> {
+    await sql`savepoint engagement_prepare`.execute(db);
+    try {
+      await options.prepare?.(db, entries);
+      // Released, not rolled back: the locks it took stay with the transaction.
+      await sql`release savepoint engagement_prepare`.execute(db);
+    } catch (error) {
+      await sql`rollback to savepoint engagement_prepare`.execute(db);
+      log.warn("activity not prepared", { workspace_id: entries[0]?.workspaceId, err: error });
+    }
+  }
 
   /** Records one entry; a failure is rolled back to a savepoint and logged, never thrown. */
   async function recordSafely(db: Db | null, input: RecordWritesInput): Promise<void> {

@@ -9,7 +9,9 @@
 -- Defaults taken (confirm, OQ-87):
 --  * The position of an event is its user_event_id (one identity across users). The writer takes a
 --    transaction-scoped advisory lock on the user first, so the events of one user commit in the order of
---    their ids and a stream reading "after N" never misses one that commits later with a smaller id.
+--    their ids and a stream reading "after N" never misses one that commits later with a smaller id. A
+--    transaction that writes several users' events takes all their locks up front in ascending user id
+--    order, and a later one out of that order is refused, so two writers never wait on each other.
 --  * A position is replayable when it is 0 (an empty feed) or an event of that user still kept; anything else
 --    gets one user.reset (unknown-position) and the stream continues from the head.
 --  * Events are kept 7 days (housekeeping purger workspace.user-events); a client away longer reads the inbox

@@ -257,6 +257,10 @@ export function createInMemoryEngagementRepository(): InMemoryEngagementReposito
         .map(copy);
     },
 
+    async lockUserFeeds() {
+      // One process, no concurrent transactions: nothing to wait for.
+    },
+
     async appendUserEvent(userId, type, data) {
       userEventSeq++;
       state.userEvents.push({ id: String(userEventSeq), userId, type, data: copy(data), at: new Date().toISOString() });

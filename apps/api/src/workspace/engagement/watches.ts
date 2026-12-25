@@ -36,6 +36,23 @@ export interface WatchNotice {
   create: NotificationCreate;
 }
 
+/** The watches `writes` remove: those whose card they delete. */
+function removedBy(watches: readonly WatchRow[], writes: readonly WriteRecord[]): WatchRow[] {
+  const deleted = new Set(writes.filter((w) => w.op === "delete").map((w) => w.cardId));
+  return watches.filter((watch) => deleted.has(watch.cardId));
+}
+
+/**
+ * Takes up front, in one ascending set, the feed locks of every user whose watch `writes` remove
+ * (each removal is an event of its owner's feed; userevents.ts), so that a transaction recording
+ * several entries never takes one of them out of order.
+ */
+export async function lockWatchFeeds(tx: EngagementTx, workspaceId: string, writes: readonly WriteRecord[]): Promise<void> {
+  if (!writes.some((w) => w.op === "delete")) return;
+  const owners = removedBy(await tx.watchesIn(workspaceId), writes).map((watch) => watch.userId);
+  if (owners.length > 0) await tx.lockUserFeeds(owners);
+}
+
 /**
  * The notifications an activity entry gives the watchers of its workspace (one per watcher at
  * most), removing the watches of deleted cards. `members` gives the people of the workspace (asked
@@ -50,6 +67,9 @@ export async function watchNotices(
   const watches = await tx.watchesIn(entry.workspaceId);
   if (watches.length === 0) return [];
   const deleted = new Map(writes.filter((w) => w.op === "delete").map((w) => [w.cardId, w]));
+  // Every watch this entry removes has its owner's feed locked before the first removal.
+  const removed = removedBy(watches, writes);
+  if (removed.length > 0) await tx.lockUserFeeds(removed.map((watch) => watch.userId));
   const perUser = new Map<string, { gone?: WriteRecord; hit?: { watch: WatchRow; write: WriteRecord } }>();
   let people: ReadonlySet<string> | undefined;
   for (const watch of watches) {

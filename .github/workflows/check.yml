@@ -25,11 +25,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     services:
-      # (confirm) PostgreSQL 16 is the version the specs develop on (specs/02, specs/20 §"Version").
+      # PostgreSQL 18, the one major version of every environment (doc 20 §5, OQ-92), as deploy/db.
       # The database lives for one run and holds no data: it accepts connections without a password,
       # so no credential is written here. The job reaches it by the service name.
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_DB: calc
           POSTGRES_HOST_AUTH_METHOD: trust

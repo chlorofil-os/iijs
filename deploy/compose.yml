@@ -53,15 +53,18 @@ services:
     entrypoint: ["sh", "-c", "node apps/api/scripts/migrate.mjs && node apps/api/scripts/seed.mjs"]
     depends_on: { db: { condition: service_healthy } }
 
+  # PostgreSQL 18 (doc 20 §5; deploy/db/Dockerfile). The volume holds the whole /var/lib/postgresql of the 18 image
+  # (data in 18/docker); a volume of the 16 image, mounted at .../data, is refused until deploy/db/upgrade-major.sh.
   db:
-    build: ./db
-    image: calc-v2-db:16
+    build: { context: ./db, target: db }
+    image: calc-v2-db:18
     restart: unless-stopped
     shm_size: 256m
     stop_grace_period: 60s
-    env_file: ["${ENV_DIR:?}/db.env"]
+    env_file: ["${ENV_DIR:?}/db.env", { path: "${ENV_DIR:?}/db-topology.env", required: false }]
+    environment: { DB_NODE: db }
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
       - ${BACKUP_DIR:?}/postgres:/var/lib/pgbackrest
     networks: [app]
     healthcheck:

@@ -11,7 +11,7 @@
     "lint": "eslint apps packages",
     "lint:test": "node --test lint/boundaries.test.mjs",
     "telemetry:test": "node --test deploy/telemetry/telemetry.test.mjs",
-    "release:test": "node --test deploy/release.test.mjs",
+    "release:test": "node --test deploy/release.test.mjs deploy/db/db.test.mjs",
     "contract:lint": "REDOCLY_TELEMETRY=off redocly lint --config contract-domain/redocly.yaml contract-domain/openapi.yaml",
     "contract:bundle": "REDOCLY_TELEMETRY=off redocly bundle --config contract-domain/redocly.yaml contract-domain/openapi.yaml --output contract-domain/dist/openapi.json",
     "contract:target": "npm run contract:bundle && node contract-domain/target.mjs",

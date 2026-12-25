@@ -1,0 +1,100 @@
+# Profile L database (doc 20 §5, §10), over compose.yml: `docker compose -f compose.yml -f compose.l.yml`, chosen by
+# DB_PROFILE=l in stack.env. Three etcd members hold Patroni's leader key; three Patroni nodes run PostgreSQL 18:
+# patroni1 and patroni2 can lead, one of them the synchronous standby of the other (no committed transaction is lost
+# on failover); patroni3 is the asynchronous read replica of the reports (never synchronous, never the leader). Each
+# node has its PgBouncer. The service `db` is HAProxy, the one address of the app and the migrator:
+#   web, worker   DATABASE_URL=…@db:6432/calc           (PgBouncer of the leader)
+#   reports       DATABASE_READONLY_URL=…@db:6433/calc_ro (PgBouncer of the replica)
+#   migrator      MIGRATE_DATABASE_URL=…@db:5432/calc    (the leader, direct)
+# Failover is automatic. On hosts of their own (one etcd member and one Patroni node with its PgBouncer per host,
+# HAProxy beside the app), each service runs on its host with the same settings.
+x-etcd: &etcd
+  image: quay.io/coreos/etcd:v3.5.21
+  restart: unless-stopped
+  networks: [app]
+  entrypoint: ["etcd"]
+
+x-etcd-env: &etcd-env
+  ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+  ETCD_INITIAL_CLUSTER_STATE: new
+  ETCD_INITIAL_CLUSTER_TOKEN: calc-patroni
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_DATA_DIR: /etcd-data
+  ETCD_ENABLE_V2: "false"
+
+x-patroni: &patroni
+  build: { context: ./db, target: patroni }
+  image: calc-v2-patroni:18
+  restart: unless-stopped
+  shm_size: 256m
+  stop_grace_period: 60s
+  networks: [app]
+  env_file: ["${ENV_DIR:?}/db.env"]
+  depends_on: [etcd1, etcd2, etcd3]
+
+x-pgbouncer: &pgbouncer
+  build: { context: ./db, target: pgbouncer }
+  image: calc-v2-pgbouncer:1.26
+  restart: unless-stopped
+  networks: [app]
+  env_file: ["${ENV_DIR:?}/pooler.env"]
+
+services:
+  etcd1:
+    <<: *etcd
+    environment: { <<: *etcd-env, ETCD_NAME: etcd1, ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380, ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379 }
+    volumes: [etcd1:/etcd-data]
+  etcd2:
+    <<: *etcd
+    environment: { <<: *etcd-env, ETCD_NAME: etcd2, ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380, ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379 }
+    volumes: [etcd2:/etcd-data]
+  etcd3:
+    <<: *etcd
+    environment: { <<: *etcd-env, ETCD_NAME: etcd3, ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380, ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379 }
+    volumes: [etcd3:/etcd-data]
+
+  patroni1:
+    <<: *patroni
+    environment: { PATRONI_NAME: patroni1, PATRONI_ETCD_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379" }
+    volumes: [patroni1:/var/lib/postgresql, "${BACKUP_DIR:?}/postgres:/var/lib/pgbackrest"]
+  patroni2:
+    <<: *patroni
+    environment: { PATRONI_NAME: patroni2, PATRONI_ETCD_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379" }
+    volumes: [patroni2:/var/lib/postgresql, "${BACKUP_DIR:?}/postgres:/var/lib/pgbackrest"]
+  patroni3:
+    <<: *patroni
+    environment: { PATRONI_NAME: patroni3, PATRONI_ETCD_HOSTS: "etcd1:2379,etcd2:2379,etcd3:2379", PATRONI_NOSYNC: "true", PATRONI_NOFAILOVER: "true" }
+    volumes: [patroni3:/var/lib/postgresql, "${BACKUP_DIR:?}/postgres:/var/lib/pgbackrest"]
+
+  pgbouncer1:
+    <<: *pgbouncer
+    environment: { PGBOUNCER_PRIMARY_HOST: patroni1 }
+  pgbouncer2:
+    <<: *pgbouncer
+    environment: { PGBOUNCER_PRIMARY_HOST: patroni2 }
+  pgbouncer3:
+    <<: *pgbouncer
+    environment: { PGBOUNCER_PRIMARY_HOST: patroni3 }
+
+  # The app's `db`, replaced whole: HAProxy routes to whichever node Patroni says leads (deploy/db/haproxy.cfg).
+  db: !override
+    image: haproxy:3.2
+    restart: unless-stopped
+    networks: [app]
+    volumes: ["./db/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    depends_on: [pgbouncer1, pgbouncer2, pgbouncer3, patroni1, patroni2, patroni3]
+    healthcheck:
+      # A valid configuration; whether a node leads is HAProxy's own check of each backend, not the container's.
+      test: ["CMD", "haproxy", "-c", "-q", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  etcd1:
+  etcd2:
+  etcd3:
+  patroni1:
+  patroni2:
+  patroni3:

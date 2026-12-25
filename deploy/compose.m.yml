@@ -1,0 +1,50 @@
+# Profile M database (doc 20 §5, §10), over compose.yml: `docker compose -f compose.yml -f compose.m.yml`, chosen by
+# DB_PROFILE=m in stack.env. Two PostgreSQL 18 nodes, `db` and `db2`, the same image: db-topology.env names the primary
+# (DB_PRIMARY) and the standby (DB_STANDBY); the standby streams from the primary over a physical replication slot and
+# falls back to the pgBackRest archive in object storage. web and worker reach the database through PgBouncer
+# (DATABASE_URL=…@pgbouncer:6432/calc, DATABASE_READONLY_URL=…@pgbouncer:6432/calc_ro, which reads the standby); the
+# migrator connects to the primary directly (MIGRATE_DATABASE_URL=…@db:5432/calc). Failover is manual:
+# deploy/db/failover.sh. On hosts of their own, each service runs on its host with the same settings.
+x-db-node: &db-node
+  build: { context: ./db, target: db }
+  image: calc-v2-db:18
+  restart: unless-stopped
+  shm_size: 256m
+  stop_grace_period: 60s
+  env_file: ["${ENV_DIR:?}/db.env", { path: "${ENV_DIR:?}/db-topology.env", required: false }]
+  networks: [app]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d calc"]
+    interval: 5s
+    timeout: 3s
+    start_period: 600s
+    retries: 10
+
+services:
+  db:
+    <<: *db-node
+    environment: { DB_NODE: db }
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+  db2:
+    <<: *db-node
+    environment: { DB_NODE: db2 }
+    volumes:
+      - pgdata2:/var/lib/postgresql
+
+  pgbouncer:
+    build: { context: ./db, target: pgbouncer }
+    image: calc-v2-pgbouncer:1.26
+    restart: unless-stopped
+    networks: [app]
+    env_file: ["${ENV_DIR:?}/pooler.env", { path: "${ENV_DIR:?}/db-topology.env", required: false }]
+
+  web:
+    depends_on: { pgbouncer: { condition: service_healthy } }
+
+  worker:
+    depends_on: { pgbouncer: { condition: service_healthy } }
+
+volumes:
+  pgdata2:

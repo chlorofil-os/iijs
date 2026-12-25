@@ -99,8 +99,8 @@ Run every night, for example from a systemd timer or cron, and alert on a non-ze
 deploy/backup/backup.sh /etc/calc-v2
 ```
 
-- Database: an encrypted full backup, plus every change archived within 10 minutes. 14 full backups are kept.
-- Stored files: one encrypted archive a night, kept 14 days.
+- Database: an encrypted full backup, plus every change archived within 10 minutes. 14 full backups are kept. Taken on the primary of the moment; in profiles M and L the repository is in object storage (`PGBACKREST_REPO1_*` of `db.env`).
+- Stored files: one encrypted archive a night, kept 14 days (profile S; in M and L they are in the versioned bucket).
 - `last-success` in the backup folder holds the time of the last good run.
 
 ## Restore drill, every quarter
@@ -116,7 +116,65 @@ To recover for real on a new host: copy `/etc/calc-v2` and the backup folder the
 
 ## Profiles S, M and L
 
-`deploy/profiles/{s,m,l}.env.example` hold the driver choices and sizes of the three profiles of doc 20 §2; this host is profile S. A key with a value is the profile's choice; an empty key is a value or secret of the installation. In production the server refuses to start without `CLAMD_ADDRESS`, and with `KEY_DRIVER=file` when others can read the key file (doc 20 §4).
+`deploy/profiles/{s,m,l}.env.example` hold the driver choices and sizes of the three profiles of doc 20 §2; this host is profile S. A key with a value is the profile's choice; an empty key is a value or secret of the installation. In production the server refuses to start without `CLAMD_ADDRESS`, and with `KEY_DRIVER=file` when others can read the key file (doc 20 §4). The database of each profile is in `deploy/profiles/{s,m,l}.db.env.example` (next section).
+
+## Database
+
+PostgreSQL 18 in every profile, in CI and in the images (`deploy/db/Dockerfile`). Profile S runs one `db`; M and L add the services of `compose.m.yml` or `compose.l.yml`, chosen by `DB_PROFILE` in `stack.env` (Docker Compose 2.24 or later). On several hosts, each service runs on its own host with the same settings.
+
+| Profile | Database | Pooler | Failover |
+| --- | --- | --- | --- |
+| S | one PostgreSQL | none | restore from backup |
+| M | `db` and `db2`: primary and one streaming standby over a replication slot | PgBouncer 1.26, transaction mode | manual, `deploy/db/failover.sh` |
+| L | Patroni on `patroni1`–`patroni3` with etcd (3 members): a synchronous standby (no committed transaction lost) and an asynchronous read replica for reports; HAProxy is the app's `db` | PgBouncer 1.26 on each node | automatic (Patroni) |
+
+### Moving to profile M or L
+
+```sh
+deploy/db/profile-setup.sh /etc/calc-v2 m     # or l
+```
+
+It adds the database keys of the profile to `stack.env`, `db.env` and the new `pooler.env`, makes the replication password, writes `db-topology.env` (M: `db` primary, `db2` standby), points `DATABASE_URL` and `DATABASE_READONLY_URL` of `app.env` at the pooler (M `pgbouncer:6432`, L `db:6432` and `db:6433`) and checks the connections budget. Fill in the object storage keys it lists (pgBackRest's repository moves to the bucket). The migrator stays on `db:5432`, direct: it takes a session lock, which a transaction pooler cannot hold. An existing primary also needs `deploy/db/replication-role.sh /etc/calc-v2` and a restart; a new cluster makes the role itself. The standby clones the primary at its first start and streams from then on.
+
+### The connections budget
+
+```sh
+deploy/db/budget.sh /etc/calc-v2/{app,stack,db,pooler}.env
+```
+
+`DATABASE_POOL_MAX` × processes (as `calc_app`, plus pg-boss's 4 each) must fit the pooler limit `PGBOUNCER_APP_POOL`, the `calc_readonly` connections `PGBOUNCER_READONLY_POOL`, and both limits with `DIRECT_CONNECTIONS` must stay under `POSTGRES_MAX_CONNECTIONS` (doc 20 §5). It exits 1 and names each broken rule. Run it after any change of processes or pool sizes.
+
+### Failover in profile M
+
+When the primary is lost, or for planned maintenance:
+
+```sh
+deploy/db/failover.sh /etc/calc-v2 --dry-run   # the steps, nothing changed
+deploy/db/failover.sh /etc/calc-v2 --yes
+```
+
+1. It refuses unless the standby is a running standby, and prints how far behind it is.
+2. It fences the primary: stopped, and marked `FENCED` in its volume so it refuses to start again. Only then does it promote the standby, so two primaries never take writes.
+3. It writes `db-topology.env` (the old standby is the primary, no standby), points `MIGRATE_DATABASE_URL` at it and restarts PgBouncer on it; web and worker reconnect through PgBouncer.
+
+Rate-limit counters restart and a Google or Microsoft sign-in in progress is repeated (doc 20 §5). What the old primary wrote after the standby's last replay stays on it; with the primary lost, that is at most the replay lag printed in step 1.
+
+Then rebuild the old primary as the new standby: `docker compose -f compose.yml -f compose.m.yml rm -sf db`, `docker volume rm calc-v2_pgdata`, set `DB_STANDBY=db` in `db-topology.env`, `docker compose … up -d db`: it clones the new primary over its own slot. Take a full backup (`deploy/backup/backup.sh`). To make `db` the primary again later, run `failover.sh` once more when convenient.
+
+### Failover in profile L
+
+Automatic: when the leader is lost, Patroni promotes the synchronous standby within about 30 seconds and HAProxy follows its REST API (`/primary`). `docker compose -f compose.yml -f compose.l.yml exec patroni1 patronictl -c /tmp/patroni.yml list` shows the members; `patronictl … switchover` moves the leader for maintenance. With no synchronous standby left, writes wait rather than run unprotected (strict synchronous mode). Reports read the replica `patroni3` through `db:6433`, with the synchronous standby standing in; they may lag the primary by seconds.
+
+### From PostgreSQL 16
+
+The 18 image refuses a volume that still holds a 16 cluster. Before the first release on 18, a profile S installation runs:
+
+```sh
+deploy/db/upgrade-major.sh /etc/calc-v2 --dry-run   # the steps
+deploy/db/upgrade-major.sh /etc/calc-v2
+```
+
+It stops the app, dumps the 16 cluster, moves it aside to `16-old/` inside the volume, loads the dump into 18, compares the row count of every table, moves the pgBackRest stanza to 18 and takes a full backup. Then run `deploy.sh` and a restore drill, and remove `16-old/` and the dump file afterwards.
 
 ## Monitoring
 

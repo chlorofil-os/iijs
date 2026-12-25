@@ -135,7 +135,7 @@ export function SchemaForm({ schema, lists, value, onChange, errors, submitted, 
     if (nextSection !== section) {
       section = nextSection;
       items.push(
-        <h3 key={`section-${section}-${path}`} className="pt-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h3 key={`section-${section}-${path}`} className="pt-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground 2xl:col-span-2">
           {labelText(`form.section.${section}`, section)}
         </h3>,
       );
@@ -144,18 +144,19 @@ export function SchemaForm({ schema, lists, value, onChange, errors, submitted, 
     const isDisabled = disabled === true;
     if (entry !== undefined) {
       items.push(
-        <AddonInput
-          key={path}
-          id={id}
-          entry={entry}
-          label={labelText(`form.field.${entry}`, fieldLabel(entry))}
-          fields={schema.fields.filter((f: FieldSchema) => addonEntryOf(f.field) === entry)}
-          value={getPath(value, entry)}
-          messages={messages(entry)}
-          disabled={isDisabled}
-          onChange={change}
-          onBlur={touch}
-        />,
+        <div key={path} className="2xl:col-span-2">
+          <AddonInput
+            id={id}
+            entry={entry}
+            label={labelText(`form.field.${entry}`, fieldLabel(entry))}
+            fields={schema.fields.filter((f: FieldSchema) => addonEntryOf(f.field) === entry)}
+            value={getPath(value, entry)}
+            messages={messages(entry)}
+            disabled={isDisabled}
+            onChange={change}
+            onBlur={touch}
+          />
+        </div>,
       );
       continue;
     }
@@ -216,9 +217,9 @@ export function SchemaForm({ schema, lists, value, onChange, errors, submitted, 
 
   const formLevel = [...(errors?.["request"] ?? []), ...(client?.errors["request"] ?? [])];
   return (
-    <div className="flex flex-col gap-4" aria-label={t("form.label")} role="group">
+    <div className="grid gap-4 2xl:grid-cols-2 2xl:gap-x-6" aria-label={t("form.label")} role="group">
       {formLevel.length === 0 ? null : (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive 2xl:col-span-2">
           {formLevel.join(" ")}
         </p>
       )}

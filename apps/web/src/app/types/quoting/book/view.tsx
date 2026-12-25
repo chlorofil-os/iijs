@@ -53,7 +53,7 @@ function BookView({ ctx }: { ctx: FullContext<BookData> }) {
   const [history, setHistory] = useState(false);
   const [thisMonth, setThisMonth] = useState(false);
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+    <div className="flex w-full flex-col gap-4 p-4">
       {canCalculate() ? <TariffBadge status={tariff} /> : <p role="status">{t("book.unavailable")}</p>}
       <div className="flex flex-wrap gap-2">
         <AddChild ctx={ctx} type={QUOTE_TYPE} open primary>

@@ -127,7 +127,7 @@ function ComparisonView({ ctx }: { ctx: FullContext<ComparisonData> }) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+    <div className="flex w-full flex-col gap-4 p-4">
       <TariffBadge status={tariff} />
       <InsurerSearch
         id={`${id}-insurers`}
@@ -138,7 +138,7 @@ function ComparisonView({ ctx }: { ctx: FullContext<ComparisonData> }) {
         nameOf={nameOf}
         onChange={(insurerIds, names) => call("setInsurers", { insurerIds: [...insurerIds], names: { ...names } })}
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           <ClassPicker
             id={`${id}-class`}

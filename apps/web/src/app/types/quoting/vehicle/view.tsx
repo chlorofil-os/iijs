@@ -72,8 +72,8 @@ function VehicleView({ ctx }: { ctx: FullContext<VehicleData> }) {
   const ro = ctx.readOnly;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="flex w-full flex-col gap-4 p-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         <ClassPicker id={`${id}-class`} value={data.vehicleClass} disabled={ro} onChange={(cls) => set({ vehicleClass: cls })} />
         <div className="min-w-0">
           <label htmlFor={`${id}-reg`} className="mb-1 block text-sm font-medium">

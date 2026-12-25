@@ -75,7 +75,7 @@ export function Calculator({ ctx }: { ctx: FullContext<QuoteData> }) {
   else placeholder = t("quote.calculating");
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 p-4 pb-24 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:pb-4">
+    <div className="grid w-full gap-6 p-4 pb-24 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(400px,520px)] lg:pb-4">
       <div className="flex min-w-0 flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <ClassPicker id={`${id}-class`} value={data.vehicleClass} disabled={readOnly} onChange={(cls) => set("vehicle_class", cls)} />

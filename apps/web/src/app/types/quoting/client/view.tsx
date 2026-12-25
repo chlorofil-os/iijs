@@ -41,7 +41,7 @@ function ClientView({ ctx }: { ctx: FullContext<ClientData> }) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
+    <div className="flex w-full flex-col gap-4 p-4">
       <div className="grid gap-3 sm:grid-cols-3">
         {field("name", t("client.name"), "text")}
         {field("mobile", t("client.mobile"), "numeric")}

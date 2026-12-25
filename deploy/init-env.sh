@@ -47,6 +47,7 @@ CLAMD_ADDRESS=clamd:3310
 OTP_DRIVER=console
 EMAIL_DRIVER=console
 LLM_DRIVER=off
+PDFPREP_ADDRESS=pdfprep:8080
 EOF
 printf '{"1":"%s"}\n' "$(openssl rand -base64 32)" > "$dir/kek.json"
 openssl rand -hex 32 > "$dir/objects.pass"

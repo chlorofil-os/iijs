@@ -10,7 +10,10 @@
 //   never the public log, the pinned cosign refusing a download that does not match its checksum
 // - the database of the profile (OQ-92): deploy and rollback use its compose files and check the connections budget
 //   after verification and before they start anything; deploy brings up the profile's database services and runs
-//   stanza-create on the primary of the moment
+//   stanza-create on the primary of the moment; smoke.sh and watch.sh use the same compose files, and watch.sh checks
+//   the database services of the topology, never a fenced node
+// - pdfprep (POL-04, OQ-95): built on the host with the database and edge images, started with clamd, its address
+//   written by init-env.sh
 //
 // The scripts that drive Docker run against a stub `docker` and `cosign` on PATH that log their calls, in a scratch
 // folder; nothing reaches a registry. The steps that need a running Docker are read as text.
@@ -482,3 +485,68 @@ test("deploy and rollback use the compose files of the profile, never compose.ym
     assert.doesNotMatch(script, /-f compose\.yml|calc-v2-db:16/, file);
   }
 });
+
+// --- smoke.sh and watch.sh in every profile, pdfprep (OQ-92, OQ-95) ----------------------------------------------
+
+/** An installation of profile M after a failover: db2 leads, db is fenced, no standby yet. */
+function failedOver(dir, key) {
+  const env = installation(dir, key, `${A} 2026-12-01T00:00:00Z deploy ${DA} ${DR}\n`);
+  writeFileSync(path.join(env, "stack.env"), `${readFileSync(path.join(env, "stack.env"), "utf8")}DB_PROFILE=m\nHTTPS_PORT=443\n`);
+  writeFileSync(path.join(env, "app.env"), "PUBLIC_ORIGIN=https://calc.example.internal\nDATABASE_POOL_MAX=10\n");
+  writeFileSync(path.join(env, "edge.env"), "SITE_TLS=internal\n");
+  writeFileSync(path.join(env, "db-topology.env"), "DB_PRIMARY=db2\nDB_STANDBY=\nDB_FENCED=db\n");
+  // A stub curl: the app page and its settings, 401 for a request without a session, 200 for /readyz.
+  writeFileSync(path.join(dir, "bin", "curl"), `#!/usr/bin/env bash
+echo "curl $*" >> "$STUB_LOG"
+if [[ $* == *-w* ]]; then [[ $* == */readyz* ]] && printf 200 || printf 401; else echo '<div id="root"></div> site_name'; fi
+`);
+  chmodSync(path.join(dir, "bin", "curl"), 0o755);
+  return env;
+}
+const composeCalls = (log) => log.split("\n").filter((line) => line.startsWith("docker compose "));
+
+test("smoke.sh runs its golden calculation in the web container of the profile's compose files", () => withStubs(({ dir, run, key, calls }) => {
+  const env = failedOver(dir, key);
+  const result = run([path.join(here, "smoke.sh"), env]);
+  assert.equal(result.status, 0, result.err);
+  assert.match(result.out, /smoke: ok/);
+  const log = composeCalls(calls());
+  assert.ok(log.length >= 2, calls());
+  for (const line of log) assert.match(line, new RegExp(`^docker compose -f ${here}/compose\\.yml -f ${here}/compose\\.m\\.yml exec -T web `));
+}));
+
+test("watch.sh in profile M after a failover checks the new primary and PgBouncer, never the fenced db, and says the standby is missing", () => withStubs(({ dir, run, key, calls }) => {
+  const env = failedOver(dir, key);
+  mkdirSync(path.join(dir, "backups"));
+  writeFileSync(path.join(dir, "backups", "last-success"), `${Math.floor(Date.now() / 1000)}\n`);
+  const result = run([path.join(here, "watch.sh"), env]);
+  const log = composeCalls(calls());
+  assert.ok(log.every((line) => line.startsWith("docker compose -f ./compose.yml -f ./compose.m.yml ")), log.join("\n"));
+  const checked = log.flatMap((line) => line.match(/ ps -aq (\S+)$/)?.slice(1) ?? []);
+  assert.deepEqual(checked, ["edge", "web", "worker", "clamd", "pdfprep", "db2", "pgbouncer"]);
+  assert.ok(log.some((line) => / exec -T -u postgres db2 psql -d calc /.test(line)), log.join("\n"));
+  assert.ok(!log.some((line) => / (ps -aq|exec -T -u postgres) db( |$)/.test(line)), "the fenced db is never checked");
+  assert.match(result.out, /calc-v2: profile M runs without a standby since a failover: rebuild one/);
+  assert.doesNotMatch(result.out, /the app does not answer/);
+}));
+
+test("smoke.sh and watch.sh never use compose.yml alone", () => {
+  for (const file of ["deploy/smoke.sh", "deploy/watch.sh"]) {
+    const script = code(file);
+    assert.match(script, /mapfile -t cfiles < <\(compose_files "?\$?\S*"? "\$\{?(profile|DB_PROFILE:-s)\}?"\)/, file);
+    assert.doesNotMatch(script, /-f "?[^ ]*compose\.yml/, file);
+  }
+});
+
+test("pdfprep is built on the host, started with clamd before the worker, and its address is in a new installation", () => scratch((dir) => {
+  const compose = read("deploy/compose.yml");
+  assert.match(compose, /  pdfprep:\n    build: \.\/pdfprep\n    image: calc-v2-pdfprep:1\n/);
+  const deploy = code("deploy/deploy.sh");
+  assert.match(deploy, /^compose build -q$/m, "every image of deploy/ is built, pdfprep with db and edge");
+  const started = deploy.indexOf("compose up -d clamd pdfprep");
+  assert.ok(started !== -1 && started < deploy.indexOf("up -d --wait --wait-timeout 90 worker"));
+  execFileSync("bash", [path.join(here, "init-env.sh"), path.join(dir, "etc"), "https://calc.example.internal"], { encoding: "utf8" });
+  const app = readFileSync(path.join(dir, "etc", "app.env"), "utf8");
+  assert.match(app, /^PDFPREP_ADDRESS=pdfprep:8080$/m);
+  assert.match(app, /^LLM_DRIVER=off$/m);
+}));

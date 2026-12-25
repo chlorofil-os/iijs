@@ -1,6 +1,6 @@
 # Running calc-v2 on one host
 
-One host runs everything: Caddy at the edge (TLS, cache rules and limits: `edge/README.md`), the web process, the worker and PostgreSQL, with ClamAV beside them, each in a container. Needs Docker with Compose, git, openssl and curl.
+One host runs everything: Caddy at the edge (TLS, cache rules and limits: `edge/README.md`), the web process, the worker and PostgreSQL, with ClamAV and the policy file reader `pdfprep` (POL-04, on an internal network with the worker only) beside them, each in a container. Needs Docker with Compose, git, openssl and curl.
 
 ## First installation
 
@@ -12,6 +12,7 @@ docker compose -p calc-v2 exec web node apps/api/dist/create-admin.mjs --name "F
 ```
 
 - Put a real `OTP_DRIVER` and `EMAIL_DRIVER` in `/etc/calc-v2/app.env` before the first sign-in (`apps/api/.env.example` names every key). With `console` nobody receives a code.
+- `PDFPREP_ADDRESS=pdfprep:8080` is written for the policy file reader; it is used only once AI-1 is on in the app (OQ-94). An installation from before it adds the line to `app.env` to read policy files.
 - Point `BACKUP_DIR` in `/etc/calc-v2/stack.env` at storage on another machine, in India.
 - Keep copies of `kek.json`, `db.env` and `objects.pass` apart from the backups. Without `kek.json` no PAN or bank account can be read again; without the other two no backup can be opened.
 - ClamAV scans every upload and needs about 1.5 GB of memory. Its first start downloads the signatures and takes a few minutes; documents show "Scanning" until then.
@@ -62,7 +63,7 @@ Then on the deploy host:
 git pull && deploy/deploy.sh /etc/calc-v2
 ```
 
-It verifies the signature and the SBOM attestation of both images of the commit with `cosign.pub`, pulls them by that digest, migrates, starts the new worker, then the new web process, and runs `smoke.sh`: the app page, `/app-config` and a refused request through the edge, and one calculation of golden vector G1 (doc 10) in the web container (`node apps/api/dist/smoke-calc.mjs`). An image that is unsigned, signed with another key or without its attestation is refused before anything runs. If the new version does not become healthy the previous one is started again and the script fails. Migrations only go forward: the previous version must be able to run on the new schema.
+It verifies the signature and the SBOM attestation of both images of the commit with `cosign.pub`, pulls them by that digest, builds the images of `deploy/` on the host (database, edge, `pdfprep`; not signed, OQ-95), migrates, starts the new worker, then the new web process, and runs `smoke.sh`: the app page, `/app-config` and a refused request through the edge, and one calculation of golden vector G1 (doc 10) in the web container (`node apps/api/dist/smoke-calc.mjs`). An image that is unsigned, signed with another key or without its attestation is refused before anything runs. If the new version does not become healthy the previous one is started again and the script fails. Migrations only go forward: the previous version must be able to run on the new schema.
 
 Each release is a line of `/etc/calc-v2/releases` (commit, time, deploy or rollback, and the digests of both images); `/etc/calc-v2/release` holds the one running. The SBOM of each release, CycloneDX, made from the lockfile by `deploy/sbom.mjs` when the image is built, is kept as `/etc/calc-v2/sbom/<commit>.cdx.json` (also `/app/sbom.cdx.json` in the image and its attestation in the registry). It lists the npm packages the image runs and bundles, not the packages of the base image or the Chromium of the worker. The database and edge images are still built on the host.
 
@@ -81,7 +82,7 @@ It verifies the earlier release's images again, by the digests its line in `rele
 */5 * * * *  /path/to/calc-v2/deploy/watch.sh /etc/calc-v2 || true     # cron mails what it prints
 ```
 
-`watch.sh` prints one line per problem and exits 1: the app or a container down, no good backup for 26 hours, a disk over 80 %, a job that failed for good in the last day, a certificate about to end. It prints nothing when all is well.
+`watch.sh` prints one line per problem and exits 1: the app or a container down (in M and L the database services of the profile; after a failover in M the new primary, never the fenced node, and a missing standby), no good backup for 26 hours, a disk over 80 %, a job that failed for good in the last day, a certificate about to end. It prints nothing when all is well.
 
 ## A new encryption key
 

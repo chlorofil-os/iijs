@@ -33,6 +33,8 @@ current="$ENV_DIR/release"; before=$(cat "$current" 2>/dev/null || true)
 mkdir -p "$ENV_DIR/sbom"
 docker run --rm --entrypoint cat "calc-v2-api:$IMAGE_TAG" /app/sbom.cdx.json > "$ENV_DIR/sbom/$IMAGE_TAG.cdx.json" \
   || { rm -f "$ENV_DIR/sbom/$IMAGE_TAG.cdx.json"; echo "warning: the image of ${IMAGE_TAG:0:12} holds no SBOM" >&2; }
+# The images of the host's own services, built from deploy/ and not signed like the app images *(confirm)*, OQ-95:
+# db (and the M and L database services), edge and pdfprep.
 compose build -q
 if [[ ! -e $ENV_DIR/.backup-owner ]]; then
   docker run --rm -v "$BACKUP_DIR/postgres:/b" --entrypoint chown calc-v2-db:18 postgres:postgres /b && touch "$ENV_DIR/.backup-owner"
@@ -46,7 +48,8 @@ compose run --rm -T migrate
 [[ -s $ENV_DIR/placement.env ]] || compose exec -T -u postgres "$primary" psql -d calc -XAt -c \
   "select format(E'TENANT_ID=%s\\nPLACEMENT_EPOCH=%s', tenant_id, epoch) from iam.business_placement" > "$ENV_DIR/placement.env"
 # The scanner loads its signatures for minutes on a first start; uploads wait in the queue until it answers.
-compose up -d clamd
+# pdfprep (POL-04) runs always, like clamd, and idles until AI-1 is switched on in the app *(confirm)*, OQ-95.
+compose up -d clamd pdfprep
 if compose up -d --wait --wait-timeout 90 worker && compose up -d --wait --wait-timeout 90 web edge && ./smoke.sh "$ENV_DIR"; then
   record_release "$ENV_DIR" "$IMAGE_TAG" deploy $digests; echo "released ${IMAGE_TAG:0:12}"; exit 0
 fi

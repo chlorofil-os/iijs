@@ -120,7 +120,7 @@ To recover for real on a new host: copy `/etc/calc-v2` and the backup folder the
 
 ## Database
 
-PostgreSQL 18 in every profile, in CI and in the images (`deploy/db/Dockerfile`). Profile S runs one `db`; M and L add the services of `compose.m.yml` or `compose.l.yml`, chosen by `DB_PROFILE` in `stack.env` (Docker Compose 2.24 or later). On several hosts, each service runs on its own host with the same settings.
+PostgreSQL 18 in every profile, in CI and in the images (`deploy/db/Dockerfile`). Profile S runs one `db`; M and L add the services of `compose.m.yml` or `compose.l.yml`, chosen by `DB_PROFILE` in `stack.env` (Docker Compose 2.24 or later); `deploy.sh` starts the database services of the profile (in M the primary and standby of `db-topology.env`), then migrates. `/readyz` needs the primary only: a failed read path shows as `degraded`. On several hosts, each service runs on its own host with the same settings.
 
 | Profile | Database | Pooler | Failover |
 | --- | --- | --- | --- |
@@ -142,7 +142,7 @@ It adds the database keys of the profile to `stack.env`, `db.env` and the new `p
 deploy/db/budget.sh /etc/calc-v2/{app,stack,db,pooler}.env
 ```
 
-`DATABASE_POOL_MAX` × processes (as `calc_app`, plus pg-boss's 4 each) must fit the pooler limit `PGBOUNCER_APP_POOL`, the `calc_readonly` connections `PGBOUNCER_READONLY_POOL`, and both limits with `DIRECT_CONNECTIONS` must stay under `POSTGRES_MAX_CONNECTIONS` (doc 20 §5). It exits 1 and names each broken rule. Run it after any change of processes or pool sizes.
+`DATABASE_POOL_MAX` × processes (as `calc_app`, plus pg-boss's 4 each) must fit the pooler limit `PGBOUNCER_APP_POOL`, the `calc_readonly` connections `PGBOUNCER_READONLY_POOL`, and both limits with `DIRECT_CONNECTIONS` must stay under `POSTGRES_MAX_CONNECTIONS` (doc 20 §5). It exits 1 and names each broken rule. `deploy.sh` and `rollback.sh` run it too, with the profile's defaults under the installation's settings, and change nothing when it fails. Run it after any change of processes or pool sizes.
 
 ### Failover in profile M
 

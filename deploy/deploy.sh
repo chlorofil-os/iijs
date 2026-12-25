@@ -10,16 +10,21 @@ ENV_DIR=$(cd "${1:?env dir}" && pwd); export ENV_DIR
 cd "$(dirname "$0")"
 . lib/releases.sh
 . lib/images.sh
+. db/lib.sh
 root=$(git rev-parse --show-toplevel)
 if [[ -z ${2:-} && -n $(git -C "$root" status --porcelain --untracked-files=no) ]]; then
   echo "refused: uncommitted changes; a release is a commit" >&2; exit 1
 fi
 IMAGE_TAG=$(git -C "$root" rev-parse --verify "${2:-HEAD}^{commit}"); export IMAGE_TAG
-set -a; . "$ENV_DIR/stack.env"; set +a
+set -a; . "$ENV_DIR/stack.env"; [[ ! -e $ENV_DIR/db-topology.env ]] || . "$ENV_DIR/db-topology.env"; set +a
 need_registry; need_public_key
 digests=$(pull_release "$IMAGE_TAG") || { echo "FAILED: ${IMAGE_TAG:0:12} has no verified image; nothing was changed" >&2; exit 1; }
+# The database of the profile (doc 20 §5): compose.yml with its overlay, and the connections budget before any start.
+profile=${DB_PROFILE:-s}
+mapfile -t cfiles < <(compose_files . "$profile")
+check_budget . "$ENV_DIR" "$profile" >/dev/null || { echo "FAILED: the connections budget is broken (deploy/db/budget.sh); nothing was changed" >&2; exit 1; }
 mkdir -p "$BACKUP_DIR/postgres" "$BACKUP_DIR/objects"
-compose() { docker compose -f compose.yml "$@"; }
+compose() { docker compose "${cfiles[@]}" "$@"; }
 current="$ENV_DIR/release"; before=$(cat "$current" 2>/dev/null || true)
 # An installation from before the release history: the running commit is its first entry.
 [[ -s $ENV_DIR/releases || -z $before ]] || printf '%s %s %s\n' "$before" "-" "deploy" > "$ENV_DIR/releases"
@@ -28,16 +33,17 @@ current="$ENV_DIR/release"; before=$(cat "$current" 2>/dev/null || true)
 mkdir -p "$ENV_DIR/sbom"
 docker run --rm --entrypoint cat "calc-v2-api:$IMAGE_TAG" /app/sbom.cdx.json > "$ENV_DIR/sbom/$IMAGE_TAG.cdx.json" \
   || { rm -f "$ENV_DIR/sbom/$IMAGE_TAG.cdx.json"; echo "warning: the image of ${IMAGE_TAG:0:12} holds no SBOM" >&2; }
-compose build -q db edge
+compose build -q
 if [[ ! -e $ENV_DIR/.backup-owner ]]; then
-  docker run --rm -v "$BACKUP_DIR/postgres:/b" --entrypoint chown calc-v2-db:16 postgres:postgres /b && touch "$ENV_DIR/.backup-owner"
+  docker run --rm -v "$BACKUP_DIR/postgres:/b" --entrypoint chown calc-v2-db:18 postgres:postgres /b && touch "$ENV_DIR/.backup-owner"
 fi
 
-compose up -d --wait db
-compose exec -T -u postgres db pgbackrest --stanza=calc stanza-create
+compose up -d --wait $(db_services "$ENV_DIR" "$profile")
+primary=$(primary_service "$ENV_DIR" "$profile")
+compose exec -T -u postgres "$primary" pgbackrest --stanza=calc stanza-create
 compose run --rm -T migrate
 # The first migration gives the installation its identity; the app refuses to start against another one.
-[[ -s $ENV_DIR/placement.env ]] || compose exec -T -u postgres db psql -d calc -XAt -c \
+[[ -s $ENV_DIR/placement.env ]] || compose exec -T -u postgres "$primary" psql -d calc -XAt -c \
   "select format(E'TENANT_ID=%s\\nPLACEMENT_EPOCH=%s', tenant_id, epoch) from iam.business_placement" > "$ENV_DIR/placement.env"
 # The scanner loads its signatures for minutes on a first start; uploads wait in the queue until it answers.
 compose up -d clamd

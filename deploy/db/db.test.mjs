@@ -311,3 +311,30 @@ test("PostgreSQL 18 in every image and both workflow files, PgBouncer 1.26, the 
   assert.doesNotMatch(read("deploy/backup/drill.sh"), /calc-v2-db:16|postgresql\/data/);
   assert.match(read("deploy/compose.l.yml"), /db: !override\n    image: haproxy:/);
 });
+
+// ------------------------------------------------------------------------------------------- what a release starts
+
+test("a release starts the database services of the profile, never a fenced node", () => scratch((dir) => {
+  assert.equal(lib(`db_services "${dir}" s`).out, "db\n");
+  assert.equal(lib(`db_services "${dir}" m`).out, "db pgbouncer\n");
+  writeFileSync(path.join(dir, "db-topology.env"), "DB_PRIMARY=db\nDB_STANDBY=db2\n");
+  assert.equal(lib(`db_services "${dir}" m`).out, "db db2 pgbouncer\n");
+  writeFileSync(path.join(dir, "db-topology.env"), "DB_PRIMARY=db2\nDB_STANDBY=\nDB_FENCED=db\n");
+  assert.equal(lib(`db_services "${dir}" m`).out, "db2 pgbouncer\n");
+  assert.equal(lib(`db_services "${dir}" l`).out, "etcd1 etcd2 etcd3 patroni1 patroni2 patroni3 pgbouncer1 pgbouncer2 pgbouncer3 db\n");
+  // In M the app and the migrator wait for PgBouncer or nothing, not for `db`, which a failover fences.
+  const m = read("deploy/compose.m.yml");
+  assert.match(m, /  web:\n    depends_on: !override \{ pgbouncer: \{ condition: service_healthy \} \}/);
+  assert.match(m, /  worker:\n    depends_on: !override \{ pgbouncer: \{ condition: service_healthy \} \}/);
+  assert.match(m, /  migrate:\n    depends_on: !reset \{\}/);
+}));
+
+test("the budget of a release takes the profile's defaults, and the installation's settings win", () => scratch((dir) => {
+  const check = (profile) => lib(`check_budget "${deploy}" "${dir}" ${profile}`);
+  writeFileSync(path.join(dir, "app.env"), "DATABASE_POOL_MAX=10\n");
+  assert.equal(check("s").status, 0, check("s").err);
+  assert.equal(check("m").status, 0, check("m").err);
+  writeFileSync(path.join(dir, "pooler.env"), "PGBOUNCER_APP_POOL=50\n");
+  assert.equal(check("m").status, 1);
+  assert.match(check("m").err, /PGBOUNCER_APP_POOL=50/);
+}));

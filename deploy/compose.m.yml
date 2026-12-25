@@ -40,11 +40,15 @@ services:
     networks: [app]
     env_file: ["${ENV_DIR:?}/pooler.env", { path: "${ENV_DIR:?}/db-topology.env", required: false }]
 
+  # web, worker and the migrator wait for PgBouncer or the primary, not for `db`: after a failover `db` is fenced.
   web:
-    depends_on: { pgbouncer: { condition: service_healthy } }
+    depends_on: !override { pgbouncer: { condition: service_healthy } }
 
   worker:
-    depends_on: { pgbouncer: { condition: service_healthy } }
+    depends_on: !override { pgbouncer: { condition: service_healthy } }
+
+  migrate:
+    depends_on: !reset {}
 
 volumes:
   pgdata2:

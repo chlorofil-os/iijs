@@ -63,3 +63,24 @@ primary_service() {
       echo "no Patroni node leads" >&2; return 1 ;;
   esac
 }
+
+# db_services <env-dir> <profile>: the database services a release brings up before the migration. S: db. M: the
+# primary and the standby of db-topology.env (a fenced node is in neither) and PgBouncer. L: etcd, Patroni, PgBouncer
+# and HAProxy (`db`).
+db_services() {
+  case ${2:-s} in
+    s) echo db ;;
+    m) local standby; standby=$(topology_value "$1" DB_STANDBY "")
+       echo "$(topology_value "$1" DB_PRIMARY db)${standby:+ $standby} pgbouncer" ;;
+    l) echo "etcd1 etcd2 etcd3 patroni1 patroni2 patroni3 pgbouncer1 pgbouncer2 pgbouncer3 db" ;;
+    *) echo "unknown profile ${2}" >&2; return 1 ;;
+  esac
+}
+
+# check_budget <deploy-dir> <env-dir> <profile>: the connections budget (budget.sh) over the profile's defaults and
+# the installation's settings, which win. Exits non-zero when a rule is broken.
+check_budget() {
+  local files=("$1/profiles/${3:-s}.db.env.example") name
+  for name in app stack db pooler; do [[ ! -e $2/$name.env ]] || files+=("$2/$name.env"); done
+  bash "$1/db/budget.sh" "${files[@]}"
+}

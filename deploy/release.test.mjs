@@ -8,6 +8,9 @@
 // - signed images (deploy/lib/images.sh, OQ-93): the registry and key settings, the digest cosign verified, pulls by
 //   digest only, deploy and rollback refusing an image that fails verification, publish signing with a key and
 //   never the public log, the pinned cosign refusing a download that does not match its checksum
+// - the database of the profile (OQ-92): deploy and rollback use its compose files and check the connections budget
+//   after verification and before they start anything; deploy brings up the profile's database services and runs
+//   stanza-create on the primary of the moment
 //
 // The scripts that drive Docker run against a stub `docker` and `cosign` on PATH that log their calls, in a scratch
 // folder; nothing reaches a registry. The steps that need a running Docker are read as text.
@@ -186,7 +189,8 @@ case $1 in
     if [[ $* == *RepoDigests* ]]; then printf '%b' "\${STUB_REPO_DIGESTS:-}"
     elif [[ $ref == *@* ]]; then echo "id-\${ref#*@}"
     else cat "$STUB_TAGS/$(key "$ref")" 2>/dev/null || exit 1; fi ;;
-  compose | run | build | push | manifest) ;;
+  compose) [[ -z \${STUB_COMPOSE_FAIL:-} || $* != *"$STUB_COMPOSE_FAIL"* ]] || exit 1 ;;
+  run | build | push | manifest) ;;
 esac
 `;
 
@@ -431,3 +435,50 @@ test("the pinned cosign is fetched once, checked against its SHA-256, and a mism
   assert.equal(result.status, 1);
   assert.deepEqual(readdirSync(path.join(dir, "cache", "v2.6.6")), []);
 }));
+
+// --- The database of the profile (OPS-11, OQ-92) -----------------------------------------------------------------
+
+const SIGNED = { SIGNED_calc_v2_api: DA, SIGNED_calc_v2_api_render: DR };
+
+test("deploy and rollback refuse a broken connections budget after verification, before anything starts", () => withStubs(({ dir, run, key, calls }) => {
+  const env = installation(dir, key, `${A} 2026-12-01T00:00:00Z deploy ${DA} ${DR}\n${B} 2026-12-02T00:00:00Z deploy ${DA} ${DR}\n`);
+  writeFileSync(path.join(env, "app.env"), "DATABASE_POOL_MAX=40\n");
+  for (const script of ["deploy.sh", "rollback.sh"]) {
+    const result = run([path.join(here, script), env, ...(script === "deploy.sh" ? ["HEAD"] : [])], SIGNED);
+    assert.equal(result.status, 1, `${script}: ${result.err}`);
+    assert.match(result.err, /FAILED: the connections budget is broken \(deploy\/db\/budget\.sh\); nothing was changed/);
+  }
+  assert.match(calls(), /^cosign verify /m);
+  assert.doesNotMatch(calls(), /^docker (compose|run)/m);
+  assert.ok(!existsSync(path.join(dir, "backups")));
+}));
+
+test("a release in profile M starts the primary and standby of the topology and PgBouncer, and sets up the backup on the primary", () => withStubs(({ dir, run, key, calls }) => {
+  const env = installation(dir, key);
+  writeFileSync(path.join(env, "stack.env"), `${readFileSync(path.join(env, "stack.env"), "utf8")}DB_PROFILE=m\n`);
+  writeFileSync(path.join(env, "app.env"), "DATABASE_POOL_MAX=10\n");
+  // After a failover: db2 leads, db is fenced and in neither role.
+  writeFileSync(path.join(env, "db-topology.env"), "DB_PRIMARY=db2\nDB_STANDBY=\nDB_FENCED=db\n");
+  const result = run([path.join(here, "deploy.sh"), env, "HEAD"], { ...SIGNED, STUB_COMPOSE_FAIL: "worker" });
+  assert.equal(result.status, 1);
+  assert.match(result.err, /FAILED: [0-9a-f]{12} was not released/);
+  const log = calls().split("\n").filter((line) => line.startsWith("docker compose"));
+  const files = `docker compose -f ./compose.yml -f ./compose.m.yml`;
+  assert.ok(log.length > 0 && log.every((line) => line.startsWith(`${files} `)), log.join("\n"));
+  const at = (pattern) => log.findIndex((line) => pattern.test(line));
+  const steps = [at(/ up -d --wait db2 pgbouncer$/), at(/ exec -T -u postgres db2 pgbackrest --stanza=calc stanza-create$/), at(/ run --rm -T migrate$/),
+    at(/ exec -T -u postgres db2 psql -d calc /), at(/ up -d --wait --wait-timeout 90 worker$/)];
+  assert.ok(steps.every((index) => index >= 0), log.join("\n"));
+  assert.deepEqual([...steps].sort((a, b) => a - b), steps);
+  assert.ok(!log.some((line) => / db( |$)/.test(line.slice(files.length))), "the fenced db is never started");
+  assert.match(calls(), /^docker run --rm -v \S+ --entrypoint chown calc-v2-db:18 /m);
+}));
+
+test("deploy and rollback use the compose files of the profile, never compose.yml alone", () => {
+  for (const file of ["deploy/deploy.sh", "deploy/rollback.sh"]) {
+    const script = code(file);
+    assert.match(script, /mapfile -t cfiles < <\(compose_files \. "\$(profile|\{DB_PROFILE:-s\})"\)/, file);
+    assert.match(script, /compose\(\) \{ docker compose "\$\{cfiles\[@\]\}" "\$@"; \}/, file);
+    assert.doesNotMatch(script, /-f compose\.yml|calc-v2-db:16/, file);
+  }
+});

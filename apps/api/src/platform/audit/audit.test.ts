@@ -80,7 +80,7 @@ async function rowsOf(trx: Db, entityId: string): Promise<StoredRow[]> {
     select audit_log_id::text as audit_log_id, actor_user_id::text as actor_user_id, actor_role_name,
            host(ip_address) as ip_address, request_id, action_name, entity_type, entity_id, field_changes, metadata
       from platform.audit_log where entity_type = ${ENTITY_TYPE} and entity_id = ${entityId}
-     order by audit_log_id`.execute(trx);
+     order by platform.audit_log.audit_log_id`.execute(trx);
   return result.rows;
 }
 

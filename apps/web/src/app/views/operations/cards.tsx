@@ -5,8 +5,6 @@
 import { type CardId, type FullContext, isRefusal } from "@chlorofil-os/core";
 import { fromReact, useShellMount } from "@chlorofil-os/react";
 import type { ReactNode } from "react";
-import { api } from "../../api-client";
-import { getMe, type Me } from "../../auth-ui";
 import { renameCard } from "../../host";
 import { formatAmount, formatDate } from "../../locale";
 import { t, tf } from "../../strings";
@@ -23,21 +21,13 @@ import { NewPartner, PartnerPage, Partners } from "./Partners";
 import { NewPayout, PayoutPage, Payouts } from "./Payouts";
 import { Book, BookFromQuote, BookRenewal, Policies, PolicyPage } from "./Policies";
 import { RenewalPage, Renewals } from "./Renewals";
+import { loadSession, type Session } from "./session";
 import { QuotePage, Quotes } from "./Quotes";
 
-interface Session {
-  readonly me: Me;
-  readonly modules: readonly string[];
-  readonly canConvert: boolean;
-  readonly has: (...roles: string[]) => boolean;
-}
 
 /** Who is looking and what is switched on now; a tool whose module is off says so. */
 function With({ module, children }: { module?: string; children: (session: Session) => ReactNode }) {
-  const [state] = useLoad(async (signal): Promise<Session> => {
-    const [me, { data }] = await Promise.all([getMe(signal), api.get("/me/capabilities", { signal })]);
-    return { me, modules: data.modules, canConvert: data.quote_conversion, has: (...roles) => me.roles.some((role) => roles.includes(role)) };
-  }, "session");
+  const [state] = useLoad(() => loadSession(), "session");
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <div className="p-4"><ProblemBanner error={state.error} /></div>;
   if (module !== undefined && !state.data.modules.includes(module)) return <div className="p-4"><Notice tone="warning">{t("console.moduleOff")}</Notice></div>;

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { t, tf } from "../../strings";
 import { Button, Chip, DataTable, Loading, ProblemBanner, useAction, useLoad } from "../common";
 import { changeModule, getModules } from "./api";
+import { forgetSession } from "./session";
 import { ReasonForm, word } from "./parts";
 
 const MODULES = ["calculator", "quotations", "partners", "policies", "commissions", "payouts", "renewals", "reporting"] as const;
@@ -35,6 +36,7 @@ export function Modules() {
           {...(change.affected.length === 0 ? {} : { body: tf("modules.affected", { names: change.affected.map((name) => word("module", name)).join(", ") }) })}
           work={async (reason) => {
             await changeModule(revision, change.name, change.on, reason, false);
+            forgetSession();
             reload();
           }} />
       )}

@@ -11,7 +11,7 @@ import type { SessionContext } from "../../iam/sessions/index.js";
 import { LlmLimitExceeded, LlmUnavailable } from "../../platform/llm/index.js";
 import type { Llm, LlmRequest, LlmResult, LlmStream } from "../../platform/llm/index.js";
 import type { Logger } from "../../platform/observability/index.js";
-import { capabilities } from "../directory/capabilities.js";
+import { capabilities } from "../directory/index.js";
 import type { AccessView, WorkspaceAccess } from "../store/index.js";
 import {
   ASSISTANT_CAPABILITY_LIMITS,

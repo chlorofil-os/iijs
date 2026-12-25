@@ -2,7 +2,7 @@
  * IAM-07 the providers and the check of what they say about a person (OpenID Connect Core §3.1.3.7) on node:crypto. The token
  * comes straight from the provider over TLS and is checked in full all the same: signature, issuer, audience, time and nonce.
  */
-import { createPublicKey, verify, type webcrypto } from "node:crypto";
+import { createPublicKey, verify, type JsonWebKey } from "node:crypto";
 
 export class OAuthError extends Error {
   constructor(reason: string) {
@@ -76,7 +76,7 @@ const decode = (part: string | undefined): unknown => JSON.parse(Buffer.from(par
 /** Talks to one provider; its addresses and keys are kept for an hour, and the keys are fetched again once for an unknown one. */
 export function createProviderClient(adapter: ProviderAdapter, client: Client, redirectUri: string, fetcher: FetchLike) {
   let endpoints: { value: Endpoints; at: number } | undefined;
-  let keys: { value: (webcrypto.JsonWebKey & { kid?: string })[]; at: number } | undefined;
+  let keys: { value: (JsonWebKey & { kid?: string })[]; at: number } | undefined;
 
   async function load<T>(url: string): Promise<T> {
     const response = await fetcher(url);
@@ -91,10 +91,10 @@ export function createProviderClient(adapter: ProviderAdapter, client: Client, r
     }
     return endpoints.value;
   }
-  async function keyFor(kid: string): Promise<webcrypto.JsonWebKey> {
+  async function keyFor(kid: string): Promise<JsonWebKey> {
     const held = keys?.value.find((key) => key.kid === kid);
     if (held !== undefined && Date.now() - (keys?.at ?? 0) < KEEP_MS) return held;
-    keys = { value: (await load<{ keys: (webcrypto.JsonWebKey & { kid?: string })[] }>((await endpointsNow()).jwks_uri)).keys, at: Date.now() };
+    keys = { value: (await load<{ keys: (JsonWebKey & { kid?: string })[] }>((await endpointsNow()).jwks_uri)).keys, at: Date.now() };
     const found = keys.value.find((key) => key.kid === kid);
     if (found === undefined) throw new OAuthError("unknown key");
     return found;

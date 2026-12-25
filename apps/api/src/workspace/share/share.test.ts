@@ -13,6 +13,7 @@ import type { JobContext } from "../../platform/jobs/index.js";
 import type { Caller, HandlerRequest, HandlerResponse } from "../http.js";
 import { createInMemoryWorkspaceRepository, createStoreHandlers } from "../store/index.js";
 import type { WorkspaceAccess } from "../store/index.js";
+import type { SharePeople } from "./index.js";
 import {
   LINK_TOKEN_BYTES,
   createInMemoryShareRepository,
@@ -54,7 +55,7 @@ function expectProblem(response: HandlerResponse, status: number, type: string):
   return body;
 }
 
-async function setup() {
+async function setup(people?: SharePeople) {
   let clock = new Date("2026-12-23T10:00:00.000Z");
   const now = () => clock;
   const repository = createInMemoryWorkspaceRepository(now);
@@ -68,7 +69,7 @@ async function setup() {
     }),
   };
   const store = createStoreHandlers({ repository, access });
-  const handlers = createShareHandlers({ repository, shares, access });
+  const handlers = createShareHandlers({ repository, shares, access, people });
   const created = await store.putDocument({ ...request(OWNER, {}, { tree: TREE }), headers: { "if-none-match": "*" } });
   expect(created.status).toBe(201);
 
@@ -334,5 +335,56 @@ describe("UserDisabled and UserAnonymised", () => {
     // FRIEND disabled: the role FRIEND gave goes.
     await fire("UserDisabled", FRIEND.userId);
     expect((await share.cardsHeld(STRANGER, WS)).size).toBe(0);
+  });
+});
+
+describe("named staff (OQ-81)", () => {
+  const staff = (who: Caller): Caller => ({ ...who, roles: ["operations"], actor: { kind: "staff", userId: who.userId }, staff: true });
+  const LEAD = staff(OWNER);
+  const COLLEAGUE = staff(FRIEND);
+  const invalid = "urn:chlorofil:problem:validation-failed";
+  const forbidden = "urn:chlorofil:problem:forbidden";
+  // COLLEAGUE is active staff, FRIEND's former colleague STRANGER is an agent, DISABLED a member of staff no longer active.
+  const DISABLED = "01930000-0000-7000-8000-000000000004";
+  const people: SharePeople = {
+    find: (userId) => Promise.resolve(({
+      [OWNER.userId]: { name: "Lead fixture", activeStaff: true },
+      [FRIEND.userId]: { name: "Colleague fixture", activeStaff: true },
+      [STRANGER.userId]: { name: "Agent fixture", activeStaff: false },
+      [DISABLED]: { name: "Former fixture", activeStaff: false },
+    })[userId] ?? null),
+  };
+
+  it("staff share a card, with what is inside it, with another active member of staff, named in the grant", async () => {
+    const { handlers, readCard, grant } = await setup(people);
+    const created = await grant(LEAD, A, COLLEAGUE.userId, "editor");
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ cardId: A, role: "editor", principal: { kind: "user", id: COLLEAGUE.userId, displayName: "Colleague fixture" } });
+    expect((await readCard(COLLEAGUE, A1)).status).toBe(200);
+    const listed = (await handlers.listGrants(request(COLLEAGUE, { id: A1 }))).body as { items: Record<string, unknown>[] };
+    expect(listed.items).toEqual([expect.objectContaining({ inheritedFrom: A, principal: { kind: "user", id: COLLEAGUE.userId, displayName: "Colleague fixture" } })]);
+    const onA = (await handlers.getEffectivePermissions(request(LEAD, { id: A }))).body as { actions: Record<string, boolean> };
+    expect(onA.actions["share"]).toBe(true);
+  });
+
+  it("refuses anyone who is not active staff, the sharer themself and an unknown person", async () => {
+    const { grant } = await setup(people);
+    for (const userId of [STRANGER.userId, DISABLED, LEAD.userId, "01930000-0000-7000-8000-0000000000ff"]) {
+      const body = expectProblem(await grant(LEAD, A, userId, "viewer"), 400, invalid);
+      expect(JSON.stringify(body), userId).toContain("/principal/id");
+    }
+  });
+
+  it("lets no one but staff share, and never the whole workspace", async () => {
+    const { handlers, grant, link } = await setup(people);
+    // OWNER owns the workspace but holds no staff role.
+    expectProblem(await grant(OWNER, A, COLLEAGUE.userId, "viewer"), 403, forbidden);
+    expectProblem(await link(OWNER, A), 403, forbidden);
+    const asAgent = (await handlers.getEffectivePermissions(request(OWNER, { id: A }))).body as { role: string; actions: Record<string, boolean> };
+    expect(asAgent).toMatchObject({ role: "owner", actions: { share: false } });
+    expectProblem(await grant(LEAD, "root", COLLEAGUE.userId, "viewer"), 403, forbidden);
+    expectProblem(await link(LEAD, "root"), 403, forbidden);
+    const onRoot = (await handlers.getEffectivePermissions(request(LEAD, { id: "root" }))).body as { actions: Record<string, boolean> };
+    expect(onRoot.actions["share"]).toBe(false);
   });
 });

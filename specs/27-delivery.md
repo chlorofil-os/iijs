@@ -51,7 +51,9 @@ Todo:
 - [x] `PUT …/document` applies the placement rules to every card it adds, moves or changes in type, as a push does (OQ-66).
 - [ ] Hash navigation to a freshly created workspace bounces back until reload (framework shell behaviour; file with the framework if it persists).
 - [x] WS-03: a change saved on one device is sent within about a second to every open stream of the workspace, whichever web node serves it (`GET /workspaces/{ws}/sync/stream`; `/capabilities` declares L3 with stream tickets for bearer clients, migration 0048).
-- [ ] WS-04 share, WS-05 engagement stay unbuilt (OQ-64).
+- [x] WS-04: staff share a card, with everything inside it, with another active member of staff, by grant (viewer, editor or owner) or by a viewer link; never the whole workspace, and agents, partners and customers do not share; a grant names the person (migration 0049, OQ-81).
+- [ ] WS-04 is served and not offered: `/capabilities` declares no L4, so the shell hides Share. An earlier build found that the shell (0.4.1) puts a stand-in root in place of a partly readable workspace when the app's root type is not `container`; the changelog up to 0.4.3, the version in use, names no change to it. Once a browser check with two people passes, add `L4` to the levels in `apps/api/src/server.ts`. Grants are not audited yet, and a grantee who loses their staff role keeps their grants until their account is disabled (OQ-64, OQ-81).
+- [ ] Of WS-05 only the inbox is written (AP-13's in-app channel); its contract operations are not mounted (OQ-75).
 
 ## Quote documents (QUO-03)
 

@@ -11,9 +11,9 @@
 //  - an unknown, expired or revoked token is one uniform 404 (the contract has 410 link-expired);
 //  - only `user` principals are granted: the workspace schema holds no e-mail address, and
 //    calc-v2 has no groups (confirm).
-import { isPlainObject, isRole, json, notFound, unauthenticated, validationFailed, workspaceIdOf } from "../http.js";
+import { forbidden, isPlainObject, isRole, json, notFound, unauthenticated, validationFailed, workspaceIdOf } from "../http.js";
 import type { Caller, Handler, HandlerRequest, HandlerResponse, Role } from "../http.js";
-import { CARD_ID, actionsOf, atLeast, heldOn, isResponse, lineageOf, repositoryOf, roleTooLow, viewOf } from "../store/index.js";
+import { CARD_ID, ROOT_ID, actionsOf, atLeast, heldOn, isResponse, lineageOf, repositoryOf, roleTooLow, viewOf } from "../store/index.js";
 import type { Held, WorkspaceAccess, WorkspaceRepository } from "../store/index.js";
 import { createShare } from "./grants.js";
 import { newLinkToken } from "./links.js";
@@ -44,6 +44,25 @@ export interface ShareHandlerOptions {
   shares: ShareRepository;
   /** What a caller holds (WS-07 membership and WS-04 grants, composed by AP-00); without it every caller is an owner. */
   access?: WorkspaceAccess | undefined;
+  /**
+   * IAM-01, filled by AP-00: with it a card is shared with named staff (OQ-81). Only staff share,
+   * a grant or a link, never on the root card, and a grant goes to another active member of staff;
+   * listed grants carry the person's name. Without it the reference server's rules apply.
+   */
+  people?: SharePeople | undefined;
+}
+
+/** A person a card may be shared with. */
+export interface SharePerson {
+  /** Full name, the grant's `displayName`. */
+  name: string;
+  /** An active account holding a staff role. */
+  activeStaff: boolean;
+}
+
+export interface SharePeople {
+  /** The user with this id, or null when there is none. */
+  find(userId: string): Promise<SharePerson | null>;
 }
 
 /** Contract Timestamp (RFC 3339 date-time). */
@@ -53,11 +72,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noContent = (): HandlerResponse => ({ status: 204, headers: {} });
 
 /** Contract Grant of a stored grant as listed on card `onCard`. */
-function grantJson(grant: Grant, onCard: string): Record<string, unknown> {
+function grantJson(grant: Grant, onCard: string, displayName?: string): Record<string, unknown> {
   return {
     id: grant.grantId,
     cardId: grant.cardId,
-    principal: { kind: "user", id: grant.granteeUserId },
+    principal: { kind: "user", id: grant.granteeUserId, ...(displayName === undefined ? {} : { displayName }) },
     role: grant.role,
     ...(grant.cardId === onCard ? {} : { inheritedFrom: grant.cardId }),
     createdAt: grant.createdAt,
@@ -115,7 +134,7 @@ interface OnCard {
   shares: ShareRepository;
 }
 
-export function createShareHandlers({ repository, shares, access }: ShareHandlerOptions): ShareHandlers {
+export function createShareHandlers({ repository, shares, access, people }: ShareHandlerOptions): ShareHandlers {
   const share = createShare({ shares, workspaces: repository });
 
   /**
@@ -148,18 +167,40 @@ export function createShareHandlers({ repository, shares, access }: ShareHandler
   /** The caller who makes a change (a change always names who made it). */
   const changer = (target: OnCard): Caller | HandlerResponse => target.caller ?? unauthenticated();
 
+  /** With named staff (OQ-81): why `who` may not share card `id`, or null when they may. */
+  const notShared = (who: Caller | null, id: string): HandlerResponse | null => {
+    if (people === undefined) return null;
+    if (who?.staff !== true) return forbidden("Only staff share cards");
+    if (id === ROOT_ID) return forbidden("Share a card, not the whole workspace");
+    return null;
+  };
+
+  /** The name of each grantee that `people` knows, by user id. */
+  const namesOf = async (grants: readonly Grant[]): Promise<Map<string, string>> => {
+    const names = new Map<string, string>();
+    if (people === undefined) return names;
+    for (const userId of new Set(grants.map((grant) => grant.granteeUserId))) {
+      const person = await people.find(userId);
+      if (person !== null) names.set(userId, person.name);
+    }
+    return names;
+  };
+
   return {
     getEffectivePermissions: (request) =>
-      onCard(request, null, "read this card", async ({ held }) =>
-        json(200, { role: held?.role ?? null, source: held?.source ?? { kind: "anonymous" }, actions: actionsOf(held?.role ?? null) }),
-      ),
+      onCard(request, null, "read this card", async ({ id, held, caller }) => {
+        const actions = actionsOf(held?.role ?? null);
+        if (notShared(caller, id) !== null) actions["share"] = false;
+        return json(200, { role: held?.role ?? null, source: held?.source ?? { kind: "anonymous" }, actions });
+      }),
 
     listGrants: (request) =>
       onCard(request, "viewer", "see the grants of this card", async ({ ws, id, lineage, shares: scoped }) => {
         const grants = await scoped.directGrantsOn(ws, lineage);
+        const names = await namesOf(grants);
         // Root first, down to the card (the reference server's order); oldest first per card.
         const depth = (grant: Grant) => lineage.length - lineage.indexOf(grant.cardId);
-        const items = [...grants].sort((a, b) => depth(a) - depth(b)).map((grant) => grantJson(grant, id));
+        const items = [...grants].sort((a, b) => depth(a) - depth(b)).map((grant) => grantJson(grant, id, names.get(grant.granteeUserId)));
         return json(200, { items });
       }),
 
@@ -167,10 +208,20 @@ export function createShareHandlers({ repository, shares, access }: ShareHandler
       onCard(request, "owner", "share this card", async (target) => {
         const who = changer(target);
         if ("status" in who) return who;
+        const refused = notShared(who, target.id);
+        if (refused !== null) return refused;
         const input = grantBody(request.body);
         if ("status" in input) return input;
+        let name: string | undefined;
+        if (people !== undefined) {
+          const person = input.granteeUserId === who.userId.toLowerCase() ? null : await people.find(input.granteeUserId);
+          if (person === null || !person.activeStaff) {
+            return validationFailed([{ pointer: "/principal/id", detail: "Name another member of staff with an active account" }]);
+          }
+          name = person.name;
+        }
         const grant = await target.shares.putGrant({ workspaceId: target.ws, cardId: target.id, ...input, createdBy: who.userId });
-        return json(201, grantJson(grant, target.id));
+        return json(201, grantJson(grant, target.id, name));
       }),
 
     deleteGrant: (request) =>
@@ -190,6 +241,8 @@ export function createShareHandlers({ repository, shares, access }: ShareHandler
       onCard(request, "owner", "share this card", async (target) => {
         const who = changer(target);
         if ("status" in who) return who;
+        const refused = notShared(who, target.id);
+        if (refused !== null) return refused;
         const input = linkBody(request.body);
         if ("status" in input) return input;
         const { token, tokenHash } = newLinkToken();

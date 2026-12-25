@@ -138,6 +138,7 @@ function redeemLink(token: string, principal: Principal | null): Promise<Grant |
   4. On `UserDisabled` / `UserAnonymised` every grant to or by that user is revoked (doc 14 §5).
   5. A shared quote card carries `quoteId`; the PDF itself is still fetched through `GET /quotes/{id}/pdf` under the domain API's own authorisation.
   6. A grant or link in an archived workspace (WS-07 behaviour 6) opens nothing: the grantee no longer reaches the workspace, and the link is not redeemed (migration 0051).
+  7. *Named staff (OQ-81):* AP-00 gives the handlers IAM-01's `people` port. Only staff share, a grant or a link, never on the root card; a grant goes to another active member of staff (`400` on `/principal/id` otherwise) and lists the person's `displayName`; `actions.share` is false where sharing is refused. Served and not offered: `/capabilities` declares no L4 (doc 27).
 - **Errors:** unknown, expired or revoked token, or one into an archived workspace → one uniform `404`.
 - **Tests:** token not stored in clear; revoked link fails; grant on a card does not expose siblings; grants vanish when the user is disabled; an archived workspace is reached by no grantee and its links are not redeemed.
 

@@ -10,7 +10,7 @@ export { cardsOf, createShare, subscribeShareHandlers } from "./grants.js";
 export type { Share, ShareDeps } from "./grants.js";
 export { LINK_TOKEN_BYTES, linkTokenHash, newLinkToken, redeemLink } from "./links.js";
 export { createShareHandlers } from "./routes.js";
-export type { ShareHandlerOptions, ShareHandlers } from "./routes.js";
+export type { ShareHandlerOptions, ShareHandlers, SharePeople, SharePerson } from "./routes.js";
 export { createShareRepository } from "./repository.js";
 export { createInMemoryShareRepository } from "./memory.js";
 export type { AnonymousView, Grant, GrantInput, LinkInput, LinkToken, Redemption, ShareRepository } from "./types.js";

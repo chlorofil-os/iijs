@@ -20,7 +20,7 @@ import { mountClient } from "./wiring/client.js";
 import { sql } from "kysely";
 import type { Config } from "./platform/config/index.js";
 import { createDb } from "./platform/db/index.js";
-import { createAccessGuard } from "./platform/authz/index.js";
+import { STAFF_ROLES, createAccessGuard } from "./platform/authz/index.js";
 import { buildIam } from "./wiring/iam.js";
 import type { Iam } from "./wiring/iam.js";
 import { registerUploadParser } from "./platform/documents/index.js";
@@ -38,6 +38,7 @@ import { createSyncHandlers } from "./workspace/sync/index.js";
 import { STREAM_MAX_SECONDS, createStreamService, createStreamTickets, registerStreamRoutes, revalidateWith } from "./workspace/stream/index.js";
 import type { StreamService } from "./workspace/stream/index.js";
 import { createShare, createShareHandlers, createShareRepository, subscribeShareHandlers } from "./workspace/share/index.js";
+import type { SharePeople } from "./workspace/share/index.js";
 import { CONTRACT_BASE, contractRoutes, mountContractSurface } from "./wiring/contract.js";
 import { buildPlatform } from "./wiring/platform.js";
 import type { PlatformOptions, PlatformUnits } from "./wiring/platform.js";
@@ -160,7 +161,15 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         },
       });
       const sync = createSyncHandlers({ repository, access });
-      const shareHandlers = createShareHandlers({ repository, shares, access });
+      // WS-04 with named staff (OQ-81): who a card may be shared with, read as the system actor (name, status and roles only).
+      const people: SharePeople = {
+        find: userId => db.withTransaction({ kind: "system" }, async tx => {
+          const user = await iam.users.getUser(tx, userId);
+          return user === null ? null
+            : { name: user.fullName, activeStaff: user.status === "active" && user.roles.some(role => STAFF_ROLES.includes(role)) };
+        }),
+      };
+      const shareHandlers = createShareHandlers({ repository, shares, access, people });
       // WS-03: the L3 stream over the WS-02 change feed, sessions re-validated through IAM-04
       // (by id, never sliding the idle expiry); stream tickets in the database every node shares.
       const stream = createStreamService({

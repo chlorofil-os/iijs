@@ -85,6 +85,11 @@ export function createPayouts({ entries, partners, kyc, users, booking, events, 
     return find(trx, batch.batch_id);
   }
 
+  /** A payout is made only to a bank account whose passbook is verified for the details on record (OQ-83). */
+  async function assertBankVerified(trx: Db, partnerId: string): Promise<void> {
+    if (!(await kyc.kycGates(trx, partnerId)).bank) throw problem("bank_not_verified", { status: 409, detail: "The partner's bank account is not verified." });
+  }
+
   const itemsOf = async (trx: Db, batchId: string): Promise<Entry[]> => {
     const rows = await trx.selectFrom("commission.items").select("entry_id").where("batch_id", "=", batchId).orderBy("entry_id").execute();
     const found: Entry[] = [];
@@ -106,6 +111,7 @@ export function createPayouts({ entries, partners, kyc, users, booking, events, 
     async createBatch(trx: Db, createdBy: string, input: { partnerId: string; from: string; to: string }): Promise<Batch> {
       await sql`select pg_advisory_xact_lock(hashtext(${`commission.payout:${input.partnerId}`}))`.execute(trx);
       await partners.assertCanBePaid(trx, input.partnerId);
+      await assertBankVerified(trx, input.partnerId);
       const waiting = await select(trx).where("partner_id", "=", input.partnerId).where("status", "in", ["draft", "approved", "failed"]).limit(1).executeTakeFirst();
       if (waiting !== undefined) throw problem("conflict", { detail: "This partner already has a payout in progress." });
       const items = await entries.unbatchedEntries(trx, input.partnerId, input.to);
@@ -126,7 +132,7 @@ export function createPayouts({ entries, partners, kyc, users, booking, events, 
       if (batch.status !== "draft") throw problem("invalid_transition", { status: 409, detail: `A payout that is ${batch.status} cannot be approved.` });
       if (batch.created_by_user_id === approverId) throw problem("maker_checker_violation", { status: 409, detail: "Another person must approve this payout." });
       await partners.assertCanBePaid(trx, batch.partner_id);
-      if (!(await kyc.kycGates(trx, batch.partner_id)).bank) throw problem("bank_not_verified", { status: 409, detail: "The partner's bank account is not verified." });
+      await assertBankVerified(trx, batch.partner_id);
       if (company.legalName === null || company.invoicePrefix === null) throw problem("settings_incomplete", { status: 409, detail: "Set the company's legal name and the invoice prefix first." });
       const total = await sums(trx, batchId);
       if (!isPositive(total.payable)) throw problem("nothing_payable", { status: 422, detail: "The deductions exceed the commission. They stay for a later payout." });

@@ -52,6 +52,10 @@ const SOURCES = {
     subject: "KYC verified",
     text: "Your KYC documents on {{site_name}} have been verified.",
   },
+  partner_kyc_withdrawn: {
+    subject: "KYC needs a new check",
+    text: "Your {{proofs}} on {{site_name}} is no longer verified: a detail changed or the document expired. Send a current document to {{site_name}} to have it checked again.",
+  },
   commission_no_rule: {
     subject: "Commission without a rule",
     text: "A policy was booked for which no commission rule matched ({{policy_reference}}). Review it in {{site_name}}.",

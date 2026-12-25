@@ -16,7 +16,7 @@ const FROM_TYPES: {
   "iam.users": ["full_name", "mobile_number", "email_address", "organisation_name", "state_code", "pin_code", "webauthn_handle", "encryption_public_key"],
   "partners.kyc": [
     "pan_encrypted", "pan_hash", "aadhaar_last_four_digits", "bank_account_encrypted", "ifsc_code", "bank_name", "account_holder_name",
-    "address_line_1", "address_line_2", "city", "state_code", "pin_code", "licence_number", "licence_expires_on",
+    "address_line_1", "address_line_2", "city", "state_code", "pin_code", "licence_number", "licence_expires_on", "held_licence_expires_on",
   ],
   "policies.policyholders": ["full_name", "mobile_number", "email_address", "postal_address"],
   "quotes.subjects": ["insured_name", "vehicle_registration_number"],

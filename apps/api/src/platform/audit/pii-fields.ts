@@ -37,6 +37,7 @@ export const PII_FIELDS_BY_TABLE: Readonly<Record<string, readonly string[]>> = 
     "pin_code",
     "licence_number",
     "licence_expires_on",
+    "held_licence_expires_on",
   ],
   "policies.policyholders": ["full_name", "mobile_number", "email_address", "postal_address"],
   "quotes.subjects": ["insured_name", "vehicle_registration_number"],

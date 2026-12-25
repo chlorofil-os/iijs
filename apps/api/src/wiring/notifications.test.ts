@@ -72,6 +72,12 @@ describe("registerEventNotifications", () => {
     expect(await messagesOf({ name: "PartnerKycVerified", partnerId: PARTNER_ID, gates: { pan_verified: true, authority_to_solicit: false } })).toEqual([]);
   });
 
+  it("PartnerKycVerified tells the partner which proof is no longer verified when a gate is lost", async () => {
+    expect(await messagesOf({ name: "PartnerKycVerified", partnerId: PARTNER_ID, gates: { pan: true, bank: false, authority_to_solicit: false }, lost: ["bank", "authority_to_solicit"] })).toEqual([
+      { userId: PARTNER_USER, kind: "partner_kyc_withdrawn", vars: { proofs: "bank account, licence" } },
+    ]);
+  });
+
   it("PartnerStatusChanged tells the partner the new status", async () => {
     expect(await messagesOf({ name: "PartnerStatusChanged", partnerId: PARTNER_ID, from: "active", to: "suspended" })).toEqual([
       { userId: PARTNER_USER, kind: "partner_status_changed", vars: { status: "suspended" } },

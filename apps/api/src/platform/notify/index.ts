@@ -94,6 +94,7 @@ const IN_APP_LEVELS: Partial<Record<EmailTemplateKind, InAppLevel>> = {
   payout_paid: "success",
   partner_kyc_verified: "success",
   payout_reversed: "warning",
+  partner_kyc_withdrawn: "warning",
   commission_no_rule: "warning",
   licence_expiring: "warning",
   factor_added: "warning",

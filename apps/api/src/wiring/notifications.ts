@@ -6,7 +6,8 @@
  * Rows of doc 14 §5 with AP-13 as a handler (the (confirm) points are collected in doc 11 OQ-73):
  *  - `PartnerCreated` (send the invite): PRT-01 sends the invite itself through IAM-05 when the partner is created, so
  *    no second message is sent here. (confirm)
- *  - `PartnerKycVerified`: the partner, once every KYC gate is met (the event also fires when a gate is lost). (confirm)
+ *  - `PartnerKycVerified`: the partner, once every KYC gate is met, and when a gate is lost (`lost`: a changed detail
+ *    withdrew its verification, or the licence lapsed; doc 11 OQ-83). (confirm)
  *  - `PartnerStatusChanged`: the partner, on every change of status. (confirm)
  *  - `PolicyBooked`: the partner of the policy, unless the partner's own login booked it (doc 11 OQ-75). (confirm)
  *  - `CommissionComputed`: the `no_rule` alert to every active finance user.
@@ -50,6 +51,9 @@ export const NOTIFIED_EVENTS = ["PartnerKycVerified", "PartnerStatusChanged", "P
 
 const PAGE = 100;
 
+/** What a lost KYC gate is called in the message to the partner. */
+const PROOF_NAMES: Readonly<Record<string, string>> = { pan: "PAN", bank: "bank account", authority_to_solicit: "licence" };
+
 /** The lookups over the units' public interfaces. */
 export function notificationLookups(units: { partners: Partners; booking: Booking; entries: Entries; payouts: Payouts; users: Users }): NotificationLookups {
   const { partners, booking, entries, payouts, users } = units;
@@ -79,8 +83,10 @@ export function notificationLookups(units: { partners: Partners; booking: Bookin
 export function registerEventNotifications(notify: Pick<Notify, "onEvent">, lookups: NotificationLookups): void {
   notify.onEvent("PartnerKycVerified", (event, ctx) =>
     ctx.withTransaction<NotifyMessage[]>(async (trx) => {
+      const userId = await lookups.partnerUser(trx, event.partnerId);
+      if (event.lost !== undefined) return [{ userId, kind: "partner_kyc_withdrawn", vars: { proofs: event.lost.map((gate) => PROOF_NAMES[gate] ?? gate).join(", ") } }];
       if (!Object.values(event.gates).every(Boolean)) return [];
-      return [{ userId: await lookups.partnerUser(trx, event.partnerId), kind: "partner_kyc_verified" }];
+      return [{ userId, kind: "partner_kyc_verified" }];
     }),
   );
 

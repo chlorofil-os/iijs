@@ -643,12 +643,21 @@ describe("COM-05 payouts", () => {
     for (const old of ["pay", "fail", "retry", "reconcile", "reverse"]) expect((await act(batch, old, { reason: "x" })).statusCode).toBe(404);
   });
 
-  it("numbers tax invoices without a gap, also for payouts that were refused or raced", async () => {
+  it("pays only a verified bank account, and numbers tax invoices without a gap, also for payouts that were refused or raced", async () => {
     const { id } = await earning({ is_gst_registered: true, gstin: "27AAPFU0939F1ZV", state_code: "27" });
+    bankVerified = false;
+    try {
+      const refused = await create(id);
+      expect([refused.statusCode, codeOf(refused)]).toEqual([409, "bank_not_verified"]);
+    } finally {
+      bankVerified = true;
+    }
     const batch = await draft(id);
     bankVerified = false;
     try {
-      expect(codeOf(await act(batch, "approve"))).toBe("bank_not_verified");
+      const refused = await act(batch, "approve");
+      expect([refused.statusCode, codeOf(refused)]).toEqual([409, "bank_not_verified"]);
+      expect(await read(batch)).toMatchObject({ status: "draft", invoice_number: null });
     } finally {
       bankVerified = true;
     }
@@ -660,6 +669,21 @@ describe("COM-05 payouts", () => {
     await deliver("PolicyBooked", policyId);
     const next = await draft(id);
     expect((await act(next, "approve")).json()).toMatchObject({ invoice_number: "TST/26-27/000002" });
+  });
+
+  it("counts the statements of an unregistered partner in a series of their own, apart from the tax invoices", async () => {
+    const { id } = await earning();
+    const first = await draft(id);
+    expect((await act(first, "approve")).json()).toMatchObject({ invoice_number: "TST-26-27-000001" });
+    expect((await read(first)).invoice).toMatchObject({ document_kind: "commission_statement" });
+    await pay(first);
+    const registered = await call(finance, "PUT", `/partners/${id}/tax-profile`, profile({ valid_from: TODAY, is_gst_registered: true, gstin: "27AAPFU0939F1ZV", state_code: "27" }));
+    expect(registered.statusCode, registered.body).toBe(200);
+    const policyId = await book(id);
+    await deliver("PolicyBooked", policyId);
+    const second = await draft(id);
+    expect((await act(second, "approve")).json()).toMatchObject({ invoice_number: "TST/26-27/000001" });
+    expect((await read(second)).invoice).toMatchObject({ document_kind: "tax_invoice" });
   });
 
   it("puts an entry in one payout only when two are made at once", async () => {

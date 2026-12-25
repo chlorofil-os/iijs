@@ -1740,6 +1740,8 @@ paths:
         A malformed or duplicate PAN answers the same generic `422` (`errors.pan`). A full
         Aadhaar number in any text field is refused. Changing a field withdraws the verification
         of the document that proved it.
+        A verified licence whose number or expiry changes keeps the authority to solicit until it
+        expires or a licence document is verified for the new details (OQ-83).
       x-roles: [operations, super_admin]
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
@@ -2955,6 +2957,7 @@ paths:
         without the same `Idempotency-Key`, answers `409` `conflict` (the payout in progress), not
         the first draft; the client reads that one back from `GET /payout-batches` with
         `filter[partner]` and `filter[status]=draft`. *(confirm)* OQ-71.
+        A partner whose bank account is not verified answers `409` `bank_not_verified` (OQ-83).
       x-roles: [operations, finance, super_admin]
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"

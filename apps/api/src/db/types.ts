@@ -1107,6 +1107,10 @@ export interface PartnersKyc {
    */
   created_at: Generated<string>;
   /**
+   * Calendar date (ISO) the verified licence that a recorded renewal replaced expires; its authority to solicit holds until this date while the renewal waits for its check. NULL when no renewal waits.
+   */
+  held_licence_expires_on: string | null;
+  /**
    * Indian Financial System Code (IFSC) of the bank branch: 4 capital letters, the digit 0, then 6 letters or digits.
    */
   ifsc_code: string;

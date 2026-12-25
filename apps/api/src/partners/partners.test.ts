@@ -320,6 +320,73 @@ describe("PRT-02 documents and activation", () => {
     expect(await gates(id)).toMatchObject({ pan: true, bank: false });
   });
 
+  it("withdraws the PAN, the bank account and the licence one by one when they change, on record and with the lost gate in the event", async () => {
+    const { id } = await add();
+    await call(ops, "PUT", `/partners/${id}/kyc`, details({ licence_number: "LIC-1" }));
+    const proofs = [await prove(id, "pan"), await prove(id, "bank_passbook"), await prove(id, "licence")];
+    expect(await gates(id)).toMatchObject({ pan: true, bank: true, authority_to_solicit: true });
+    const lostOn = async (patch: object) => {
+      published.length = 0;
+      expect((await call(ops, "PUT", `/partners/${id}/kyc`, patch)).statusCode).toBe(200);
+      return published.filter((event) => event.name === "PartnerKycVerified" && event["partnerId"] === id).map((event) => event["lost"]);
+    };
+    expect(await lostOn({ pan: pan() })).toEqual([["pan"]]);
+    expect(await gates(id)).toMatchObject({ pan: false, bank: true, authority_to_solicit: true });
+    expect(await lostOn({ ifsc_code: "HDFC0001234" })).toEqual([["bank"]]);
+    // A licence with no recorded expiry holds nothing for its renewal: its authority ends with the change.
+    expect(await lostOn({ licence_number: "LIC-2" })).toEqual([["authority_to_solicit"]]);
+    expect(await gates(id)).toEqual({ pan: false, bank: false, authority_to_solicit: false });
+    const { rows } = await system<{ rows: { document_id: string; status: string; rejection_reason: string }[] }>((trx) =>
+      sql`select document_id, status, rejection_reason from platform.documents where partner_id = ${id} order by document_id`.execute(trx));
+    expect(rows.map((row) => [row.status, row.rejection_reason])).toEqual(proofs.map(() => ["rejected", "The details changed after this document was verified"]));
+    const { rows: audits } = await system<{ rows: { n: string }[] }>((trx) =>
+      sql`select count(*) as n from platform.audit_log where action_name = 'document.reject' and entity_id in (${sql.join(proofs)})`.execute(trx));
+    expect(audits[0]?.n).toBe("3");
+    expect((await call(ops, "GET", `/partners/${id}/kyc`)).json()).toMatchObject({ licence_number: "LIC-2" });
+  });
+
+  it("keeps the authority of a verified licence while its renewal waits for a check, until the renewal is verified or the old one expires", async () => {
+    const day = (days: number) => new Date(Date.now() + 5.5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+    const run = () => expiry.handler({}, { withTransaction: system, logger: { info: () => undefined } } as unknown as JobContext);
+    const authorised = (id: string) => system<{ isAuthorisedToSolicit: boolean }>((trx) => partners.getCommissionFacts(trx, id)).then((facts) => facts.isAuthorisedToSolicit);
+    const held = async (id: string) => (await system<{ rows: { held: string | null }[] }>((trx) =>
+      sql`select held_licence_expires_on::text as held from partners.kyc where partner_id = ${id}`.execute(trx))).rows[0]?.held;
+    const renewed = async () => {
+      const partner = await add();
+      await call(ops, "PUT", `/partners/${partner.id}/kyc`, details({ licence_number: "LIC-1", licence_expires_on: day(10) }));
+      const old = await prove(partner.id, "licence");
+      published.length = 0;
+      expect((await call(ops, "PUT", `/partners/${partner.id}/kyc`, { licence_number: "LIC-2", licence_expires_on: day(400) })).statusCode).toBe(200);
+      return { ...partner, old };
+    };
+    const lostOf = (id: string) => published.filter((event) => event.name === "PartnerKycVerified" && event["partnerId"] === id);
+
+    const first = await renewed();
+    expect([await gates(first.id), await authorised(first.id), await held(first.id)]).toEqual([{ pan: false, bank: false, authority_to_solicit: true }, true, day(10)]);
+    expect(lostOf(first.id)).toEqual([]);
+    expect((await call(ops, "GET", `/partners/${first.id}/documents`)).json<{ data: { document_id: string; status: string; rejection_reason: string | null }[] }>().data
+      .find((document) => document.document_id === first.old)).toMatchObject({ status: "rejected", rejection_reason: expect.stringContaining("renewed licence") });
+    const unreadable = await upload(first.userId, first.id, "licence");
+    await clean(unreadable);
+    expect((await decide(first.id, unreadable, { status: "rejected", reason: "Unreadable" })).statusCode).toBe(200);
+    expect(await gates(first.id)).toMatchObject({ authority_to_solicit: true });
+    const good = await upload(first.userId, first.id, "licence");
+    await clean(good);
+    expect((await decide(first.id, good)).statusCode).toBe(200);
+    expect([await gates(first.id), await authorised(first.id), await held(first.id)]).toEqual([{ pan: false, bank: false, authority_to_solicit: true }, true, null]);
+    expect(lostOf(first.id)).toEqual([]);
+
+    const second = await renewed();
+    await run();
+    expect(await authorised(second.id)).toBe(true);
+    await sqlAs(`update partners.kyc set held_licence_expires_on = '${day(-1)}' where partner_id = '${second.id}'`);
+    expect(await gates(second.id)).toMatchObject({ authority_to_solicit: false });
+    await run();
+    await run();
+    expect(await authorised(second.id)).toBe(false);
+    expect(lostOf(second.id).map((event) => event["lost"])).toEqual([["authority_to_solicit"]]);
+  });
+
   it("gives authority to solicit with a verified licence, keeps it while a renewal waits, and ends it on expiry", async () => {
     const { id, userId } = await add();
     const day = (days: number) => new Date(Date.now() + 5.5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);

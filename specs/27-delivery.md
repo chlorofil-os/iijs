@@ -69,9 +69,9 @@ Built: OPS-05 and OPS-06 (`deploy/README.md`), with `deploy/watch.sh` (OPS-09: u
 
 Decisions taken where the specs were silent or disagreed, all to confirm:
 
-- [ ] Changing the PAN, bank account or licence withdraws the verification of the document that proved it.
-- [ ] A renewed licence waiting for its check does not end the authority of the verified one.
-- [ ] A payout needs a verified bank account; statements for unregistered partners have their own number series.
+- [x] Changing the PAN, bank account or licence withdraws the verification of the document that proved it: the document is rejected with a reason, on record, the gate falls back and the partner is told which proof needs a new check (`PartnerKycVerified` with `lost`; OQ-83).
+- [x] A renewed licence waiting for its check does not end the authority of the verified one: it holds until the old licence expires or the renewal is verified (migration 0054; OQ-83, to confirm with counsel).
+- [x] A payout needs a verified bank account, when the draft is made and at approval (`409 bank_not_verified`); statements for unregistered partners have their own number series, `<prefix>-<YY-YY>-<NNNNNN>` per partner (OQ-83, to confirm with a tax adviser).
 - [ ] With a tax adviser: every rate and threshold, TDS to the paisa rather than the rupee, a certificate whose limit is smaller than the entry, tax on adjustments, a bounced payout without a second tax.
 
 Open:

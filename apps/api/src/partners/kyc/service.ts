@@ -91,10 +91,12 @@ export function createKyc({ crypto, documents, events, setSolicitationAuthority 
     const { rows } = await sql<{ today: string }>`select (now() at time zone 'Asia/Kolkata')::date::text as today`.execute(trx);
     const today = rows[0]?.today ?? "";
     const lapsed = row.licence_expires_on !== null && row.licence_expires_on < today;
+    // A renewal waiting for its check leaves the authority of the licence it replaced until that one expires (OQ-83).
+    const held = row.held_licence_expires_on !== null && row.held_licence_expires_on >= today;
     return {
       pan: await verified("pan"),
       bank: await verified("bank_passbook"),
-      authority_to_solicit: row.licence_number !== null && !lapsed && (await verified("licence")),
+      authority_to_solicit: row.licence_number !== null && ((!lapsed && (await verified("licence"))) || held),
     };
   }
 
@@ -102,7 +104,8 @@ export function createKyc({ crypto, documents, events, setSolicitationAuthority 
     const after = await kycGates(trx, partnerId);
     await setSolicitationAuthority(trx, partnerId, after.authority_to_solicit);
     if ((Object.keys(after) as KycGate[]).some((gate) => after[gate] !== before[gate])) {
-      await events.publish(trx, { name: "PartnerKycVerified", partnerId, gates: after });
+      const lost = (Object.keys(after) as KycGate[]).filter((gate) => before[gate] && !after[gate]);
+      await events.publish(trx, { name: "PartnerKycVerified", partnerId, gates: after, ...(lost.length === 0 ? {} : { lost }) });
     }
     return after;
   }
@@ -147,6 +150,13 @@ export function createKyc({ crypto, documents, events, setSolicitationAuthority 
       for (const [column, value] of Object.entries(texts)) {
         if (value !== undefined && value !== (before as Record<string, unknown> | undefined)?.[column]) set[column] = value;
       }
+      if (before !== undefined && ("licence_number" in set || "licence_expires_on" in set)) {
+        // The authority of a verified licence holds while its renewal waits for a check, until the old one expires (OQ-83).
+        const renewed = ("licence_number" in set ? set["licence_number"] : before.licence_number) !== null;
+        const provenByDocument = (await documents.verified(trx, { partnerId }, "licence")).length > 0;
+        const heldUntil = gates.authority_to_solicit && renewed ? (provenByDocument ? before.licence_expires_on : before.held_licence_expires_on) : null;
+        if (heldUntil !== before.held_licence_expires_on) set["held_licence_expires_on"] = heldUntil;
+      }
       if (Object.keys(set).length > 0) {
         if (before === undefined) await trx.insertInto("partners.kyc").values({ partner_id: partnerId, ...set } as never).execute();
         else await trx.updateTable("partners.kyc").set(set as never).where("partner_id", "=", partnerId).execute();
@@ -155,8 +165,11 @@ export function createKyc({ crypto, documents, events, setSolicitationAuthority 
         if (before !== undefined) {
           for (const [type, columns] of Object.entries(PROVEN_BY) as [keyof typeof PROVEN_BY, readonly string[]][]) {
             if (!columns.some((column) => column in set)) continue;
+            const holding = type === "licence" && ("held_licence_expires_on" in set ? set["held_licence_expires_on"] : before.held_licence_expires_on) !== null;
+            const reason = holding ? "A renewed licence was recorded; this one keeps the authority to solicit until it expires or the renewal is verified"
+              : "The details changed after this document was verified";
             for (const document of await documents.verified(trx, { partnerId }, type)) {
-              await documents.setVerification(trx, staff, document.document_id, { status: "rejected", reason: "The details changed after this document was verified" });
+              await documents.setVerification(trx, staff, document.document_id, { status: "rejected", reason });
             }
           }
         }
@@ -179,6 +192,11 @@ export function createKyc({ crypto, documents, events, setSolicitationAuthority 
       }
       const gates = await kycGates(trx, partnerId);
       const document = await documents.setVerification(trx, staff, documentId, decision);
+      if (found.document_type === "licence" && decision.status === "verified" && row?.held_licence_expires_on != null) {
+        // The renewal is verified: the licence it replaced no longer stands in for it.
+        await trx.updateTable("partners.kyc").set({ held_licence_expires_on: null }).where("partner_id", "=", partnerId).execute();
+        await audit(trx, { action: "partner_kyc_updated", entityType: "partner", entityId: partnerId, fieldChanges: { held_licence_expires_on: "changed" } });
+      }
       await settle(trx, partnerId, gates);
       return document;
     },

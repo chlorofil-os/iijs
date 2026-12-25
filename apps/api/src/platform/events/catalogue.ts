@@ -24,8 +24,14 @@ export const EVENT_SCHEMAS = {
   /**
    * PRT-02 → PRT-01, AP-13. `gates`: each configured KYC gate and whether it is met.
    * (confirm: the specs say "the set of true gates" without a type; gate name → met)
+   * `lost`: the gates that were met before and are not now (a changed detail, a lapsed licence; doc 11 OQ-83).
    */
-  PartnerKycVerified: z.object({ name: z.literal("PartnerKycVerified"), partnerId: id, gates: z.record(z.string().regex(/^[a-z0-9_]+$/), z.boolean()) }),
+  PartnerKycVerified: z.object({
+    name: z.literal("PartnerKycVerified"),
+    partnerId: id,
+    gates: z.record(z.string().regex(/^[a-z0-9_]+$/), z.boolean()),
+    lost: z.array(z.string().regex(/^[a-z0-9_]+$/)).min(1).optional(),
+  }),
   /** PRT-01 → IAM-04, AP-13. */
   PartnerStatusChanged: z.object({ name: z.literal("PartnerStatusChanged"), partnerId: id, from: partnerStatus, to: partnerStatus }),
   /** POL-02 → COM-04, POL-05, AP-13. */

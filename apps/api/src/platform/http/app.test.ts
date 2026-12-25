@@ -137,6 +137,10 @@ const routes = [
           throw problem("conflict", { detail: "Already booked" });
         case "throttled":
           throw problem("too_many_attempts", { retryAfterSeconds: 30.2 });
+        case "zero-byte":
+        case "json-escape":
+          // As the PostgreSQL driver raises them: a zero byte in a text value, `\u0000` in a jsonb document.
+          throw Object.assign(new Error(INTERNAL_MESSAGE), { code: params.kind === "zero-byte" ? "22021" : "22P05" });
         case "unknown-code":
           // A programming error of the caller: no status for a code this unit does not own.
           throw problem("no_such_code" as never);
@@ -263,6 +267,17 @@ describe("problem shape and status for each class of error", () => {
     const errors = body.errors as Record<string, string[]>;
     expect(Object.keys(errors).sort()).toEqual(["name", "premium_amount"]);
     expect(errors.premium_amount?.length).toBeGreaterThan(0);
+  });
+
+  it("422 validation_failed for text the database cannot store, not logged as a fault", async () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    for (const kind of ["zero-byte", "json-escape"]) {
+      const response = await call({ method: "POST", url: `/api/v1/fail/${kind}` });
+      const body = expectProblem(response, 422, "validation_failed");
+      expect(body.detail).toBe("The request holds a character that cannot be stored");
+      expectNoInternals(response);
+    }
+    expect(logged).not.toHaveBeenCalled();
   });
 
   it("429 too_many_attempts carries Retry-After in whole seconds", async () => {

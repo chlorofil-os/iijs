@@ -9,6 +9,7 @@ import { filterShape, filtersOf, formatInstant, isoDate, money, pageOf, pageShap
 export { quoteSubjectsPurger } from "./purger.js";
 export { quoteAnonymiser, quoteExporter } from "./privacy.js";
 import { assertRoundingAllowed, calculation, pricing } from "../calculation/index.js";
+import { isVehicleClass } from "../../catalog/catalog/index.js";
 
 const id = z.string().uuid();
 const saveBody = calculation.extend({
@@ -123,7 +124,8 @@ export async function saveQuote(tx: Db, { events, quoteDocuments }: Pick<QuoteSe
 }
 
 const listQuery = z.object({ ...pageShape, ...filterShape({
-  vehicle_class: z.string().max(64), cover_type: z.string().max(64), from: isoDate, to: isoDate, q: z.string().trim().max(200),
+  vehicle_class: z.string().refine(isVehicleClass, "Unknown vehicle class"), cover_type: calculation.shape.policy_variant, from: isoDate, to: isoDate,
+  q: z.string().trim().min(1).max(200),
   owner: z.string().trim().min(2).max(100), mine: z.enum(["true", "false"]), insurer: id, premium_min: money, premium_max: money, validity: z.enum(["valid", "expired"]),
 }), sort: z.enum(["-created_at", "created_at", "-final_premium", "final_premium"]).default("-created_at") });
 const MAX_OWNERS = 500;
@@ -133,7 +135,9 @@ export function quoteRoutes(db: Database, services: QuoteServices) {
   return [
     route({ method: "POST", path: "/quotes", access: accessFor("POST", "/quotes"), body: saveBody, idempotent: true,
       handler: async ({ request, reply, body, idempotencyKey }) => {
-        if (idempotencyKey && idempotencyKey !== body.client_request_id) throw problem("bad_request");
+        if (idempotencyKey && idempotencyKey !== body.client_request_id) {
+          throw problem("validation_failed", { errors: { client_request_id: ["Must equal the Idempotency-Key"] } });
+        }
         const saved = await db.withTransaction(actorOf(request), tx =>
           saveQuote(tx, services, principalOf(request), body));
         void reply.code(saved.created ? 201 : 200);

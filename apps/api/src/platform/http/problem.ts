@@ -124,6 +124,14 @@ const GENERIC_BY_STATUS: Readonly<Record<number, KnownProblemCode>> = {
   415: "unsupported_media_type",
 };
 
+/** What PostgreSQL raises for text it cannot store: a zero byte in a value (22021), `\u0000` in a JSON document (22P05). */
+const UNSTORABLE_TEXT: ReadonlySet<unknown> = new Set(["22021", "22P05"]);
+
+/** The error is PostgreSQL refusing text of the request it cannot store: the client's input, not a fault of the server. */
+export function isUnstorableText(error: unknown): boolean {
+  return typeof error === "object" && error !== null && UNSTORABLE_TEXT.has((error as { code?: unknown }).code);
+}
+
 /**
  * Any thrown value → the ProblemError to answer. A ProblemError passes through; a Fastify
  * client error becomes the generic problem of its status (400 when the status has none);
@@ -131,6 +139,9 @@ const GENERIC_BY_STATUS: Readonly<Record<number, KnownProblemCode>> = {
  */
 export function asProblemError(error: unknown): ProblemError {
   if (error instanceof ProblemError) return error;
+  if (isUnstorableText(error)) {
+    return new ProblemError("validation_failed", KNOWN_STATUS.validation_failed, { detail: "The request holds a character that cannot be stored" });
+  }
   if (typeof error === "object" && error !== null) {
     const { statusCode, code } = error as { statusCode?: unknown; code?: unknown };
     // Fastify's JSON parser answers a malformed body with the parser's own SyntaxError, only

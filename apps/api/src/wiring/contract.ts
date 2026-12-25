@@ -8,7 +8,7 @@
 // not-found handler; the request id and security headers of AP-05 still apply.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isStaff, toActor } from "../platform/authz/index.js";
-import { ProblemError, requireCsrf } from "../platform/http/index.js";
+import { ProblemError, isUnstorableText, requireCsrf } from "../platform/http/index.js";
 import type { Iam } from "./iam.js";
 import { logger } from "../platform/observability/index.js";
 import type { DirectoryHandlers } from "../workspace/directory/index.js";
@@ -153,6 +153,10 @@ export async function mountContractSurface(server: FastifyInstance, options: Con
         if (status === 413) return send(reply, problem(413, "urn:chlorofil:problem:payload-too-large", "Payload too large"));
         if (error instanceof BadJsonError || status === 400) {
           return send(reply, problem(400, "urn:chlorofil:problem:validation-failed", "Body is not valid JSON"));
+        }
+        // PostgreSQL refused a zero byte in a text or `\u0000` in a JSON document of the request: the client's input.
+        if (isUnstorableText(error)) {
+          return send(reply, problem(400, "urn:chlorofil:problem:validation-failed", "Body holds a character that cannot be stored"));
         }
         // The cause goes to the log (masked by AP-15) only; the route pattern, not the URL.
         logger.error("contract request failed", { request_id: request.id, method: request.method, route: request.routeOptions.url, err: error });

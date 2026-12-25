@@ -217,6 +217,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModuleSettings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -1427,6 +1428,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/QuotePdfLink" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "410": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/UnprocessableContent" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -3924,7 +3926,7 @@ components:
           type: boolean
           description: When true every client reloads to the current build.
         banner_url:
-          type: string
+          type: [string, "null"]
           description: Banner image.
         site_name:
           type: string
@@ -3936,7 +3938,7 @@ components:
           type: string
           description: Background colour of the PWA.
         logo_url:
-          type: string
+          type: [string, "null"]
           description: Brand logo.
         icon_urls:
           type: array
@@ -3954,13 +3956,13 @@ components:
           description: Grievance redressal officer contact.
           additionalProperties: true
         irdai_license:
-          type: string
+          type: [string, "null"]
           description: IRDAI licence disclosure.
         terms_url:
-          type: string
+          type: [string, "null"]
           description: Terms and conditions.
         privacy_url:
-          type: string
+          type: [string, "null"]
           description: Privacy notice.
         notice_version:
           type: string
@@ -4782,7 +4784,6 @@ components:
         ncb_transfer_enabled:
           type: boolean
           description: Rate cards only. Allows an explicit NCB transfer on an eligible new vehicle.
-      additionalProperties: false
     TariffHeaderPage:
       type: object
       description: One page of tariff document headers.
@@ -4816,6 +4817,7 @@ components:
       description: Where the content comes from (circular, filing, workbook).
     RateCardDraft:
       type: object
+      additionalProperties: false
       description: A new rate card draft. Options are fixed for the life of the card.
       required: [rate_card_code]
       properties:
@@ -4829,6 +4831,7 @@ components:
           $ref: "#/components/schemas/RoundingPolicy"
     GuidelineDraft:
       type: object
+      additionalProperties: false
       description: A new regulatory guideline draft.
       required: [guideline_code]
       properties:
@@ -4836,6 +4839,7 @@ components:
         source_reference: { $ref: "#/components/schemas/TariffSource" }
     InsurerOverrideDraft:
       type: object
+      additionalProperties: false
       description: A new insurer override draft for an active motor insurer and a published guideline.
       required: [override_code, insurer_id, guideline_id]
       properties:
@@ -4859,6 +4863,7 @@ components:
       description: Decimal bound with at most 3 decimal places.
     GuidelineRules:
       type: object
+      additionalProperties: false
       description: The complete override and disclosure rules of a draft guideline.
       required: [override, disclosure]
       properties:
@@ -4902,6 +4907,7 @@ components:
             additionalProperties: false
     OverrideRows:
       type: object
+      additionalProperties: false
       description: The complete own-damage and parameter rows of a draft insurer override. `-` matches any value.
       required: [od, parameters]
       properties:
@@ -4942,6 +4948,7 @@ components:
             additionalProperties: false
     TariffReview:
       type: object
+      additionalProperties: false
       description: Empty body. Validation reads the stored draft.
     TariffFinding:
       type: object
@@ -4974,12 +4981,14 @@ components:
       additionalProperties: false
     TariffPublication:
       type: object
+      additionalProperties: false
       description: First IST date on which the document applies. It closes the open predecessor at that date.
       required: [valid_from]
       properties:
         valid_from: { $ref: "#/components/schemas/IsoDate" }
     OverridePublication:
       type: object
+      additionalProperties: false
       description: IST validity of an insurer override, `[valid_from, valid_to)`; open ended without `valid_to`.
       required: [valid_from]
       properties:
@@ -5941,6 +5950,7 @@ components:
         meta: { $ref: "#/components/schemas/ListMeta" }
     CommissionRecoverableSettlement:
       type: object
+      additionalProperties: false
       description: A receivable paid in another system, as finance records it.
       required: [settled_on, reference]
       properties:

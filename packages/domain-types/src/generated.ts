@@ -2106,7 +2106,7 @@ export interface components {
             /** @description When true every client reloads to the current build. */
             force_reload: boolean;
             /** @description Banner image. */
-            banner_url?: string;
+            banner_url?: string | null;
             /** @description Brand name. */
             site_name: string;
             /** @description Theme colour of the PWA. */
@@ -2114,7 +2114,7 @@ export interface components {
             /** @description Background colour of the PWA. */
             background_color?: string;
             /** @description Brand logo. */
-            logo_url?: string;
+            logo_url?: string | null;
             /** @description PWA icons. */
             icon_urls: string[];
             /** @description Support contact. */
@@ -2126,11 +2126,11 @@ export interface components {
                 [key: string]: unknown;
             };
             /** @description IRDAI licence disclosure. */
-            irdai_license?: string;
+            irdai_license?: string | null;
             /** @description Terms and conditions. */
-            terms_url?: string;
+            terms_url?: string | null;
             /** @description Privacy notice. */
-            privacy_url?: string;
+            privacy_url?: string | null;
             /** @description Version of the privacy notice that consent is tied to. */
             notice_version?: string;
             /** @description Whether a sign-in code may be sent by e-mail (`notifications.email_otp_enabled`); the sign-in page offers it only then. */
@@ -3980,6 +3980,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModuleSettings"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
@@ -5275,6 +5276,7 @@ export interface operations {
                     "application/json": components["schemas"]["QuotePdfLink"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             410: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableContent"];
             429: components["responses"]["TooManyRequests"];

@@ -32,6 +32,6 @@ export {
 export { IDEMPOTENCY_KEY_HEADER, readIdempotencyKey } from "./idempotency.js";
 export { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, filterShape, filtersOf, pageOf, pageShape, paginate, sortParam } from "./pagination.js";
 export type { CursorValues, Page, PageRequest, Sort } from "./pagination.js";
-export { PROBLEM_CONTENT_TYPE, ProblemError, asProblemError, problem, toProblem } from "./problem.js";
+export { PROBLEM_CONTENT_TYPE, ProblemError, asProblemError, isUnstorableText, problem, toProblem } from "./problem.js";
 export type { KnownProblemCode, Problem, ProblemInit } from "./problem.js";
 export { allowList, formatInstant, instant, isoDate, money, validationProblem } from "./validation.js";

@@ -16,6 +16,7 @@
 // AP-10. (confirm: factory shape)
 import { Readable } from "node:stream";
 import multipart from "@fastify/multipart";
+import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { sql } from "kysely";
 import { z } from "zod";
@@ -656,10 +657,7 @@ export function createDocuments(deps: DocumentsDeps): Documents {
 
     async readUpload(request) {
       if (!request.isMultipart()) throw problem("unsupported_media_type");
-      const file = await request.file({ limits: { fileSize: UPLOAD_LIMIT_BYTES, files: 1 } });
-      if (file === undefined) throw problem("validation_failed", { errors: { file: ["is required"] } });
-      // Over the cap, toBuffer throws the plugin's 413 error, answered as payload_too_large.
-      const bytes = await file.toBuffer();
+      const { file, bytes } = await readFile(request);
       const fields: Record<string, string> = {};
       for (const [name, entry] of Object.entries(file.fields)) {
         const part = Array.isArray(entry) ? entry[0] : entry;
@@ -674,6 +672,21 @@ export function createDocuments(deps: DocumentsDeps): Documents {
     scanQueue,
     rescanQueue,
   };
+}
+
+/**
+ * The one file of the request. Over the cap the plugin's 413 error passes through, answered as payload_too_large; a body
+ * the parser cannot read (no boundary, cut off) has no status of its own and is a bad request, not a fault of the server.
+ */
+async function readFile(request: FastifyRequest): Promise<{ file: MultipartFile; bytes: Buffer }> {
+  try {
+    const file = await request.file({ limits: { fileSize: UPLOAD_LIMIT_BYTES, files: 1 } });
+    if (file !== undefined) return { file, bytes: await file.toBuffer() };
+  } catch (error) {
+    if (typeof (error as { statusCode?: unknown }).statusCode === "number") throw error;
+    throw problem("bad_request", { detail: "The upload could not be read" });
+  }
+  throw problem("validation_failed", { errors: { file: ["is required"] } });
 }
 
 /**

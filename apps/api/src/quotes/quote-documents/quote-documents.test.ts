@@ -336,6 +336,18 @@ describe("shared links", () => {
   });
 });
 
+describe("saving", () => {
+  it("refuses an Idempotency-Key other than the client request id with 422 under client_request_id", async () => {
+    const response = await app.server.inject({ method: "POST", url: "/api/v1/quotes",
+      headers: { host: "localhost:3000", "x-test-user": owner, "idempotency-key": randomUUID() },
+      payload: { vehicle_class: "private-car", policy_variant: "comprehensive", as_of: AS_OF,
+        inputs: { vehicle_age: "new", zone: "A", fuel: "non-ev", cc_band: 1, insured_value: "500000" },
+        source_workspace_id: randomUUID(), source_card_id: randomUUID(), client_request_id: randomUUID() } });
+    expect(response.statusCode, response.body).toBe(422);
+    expect(response.json()).toMatchObject({ code: "validation_failed", errors: { client_request_id: [expect.any(String)] } });
+  });
+});
+
 describe("the list for staff", () => {
   const list = async (as: string, query = "") => (await call(as, "GET", `/quotes?page[size]=100${query}`)).json<{ data: { id: string; owner?: { full_name: string }; final_premium: string; valid_until: string }[]; meta: { next: string | null } }>();
 
@@ -361,6 +373,10 @@ describe("the list for staff", () => {
     expect((await list(staff, `&filter[owner]=${name}&filter[validity]=expired`)).data).toEqual([]);
     expect((await list(staff, `&filter[owner]=nobody-is-called-this`)).data).toEqual([]);
     expect((await call(staff, "GET", "/quotes?filter[premium_min]=abc")).statusCode).toBe(422);
+    for (const query of ["filter[vehicle_class]=spaceship", "filter[cover_type]=everything", "filter[q]=%20%20"]) {
+      expect((await call(staff, "GET", `/quotes?${query}`)).statusCode, query).toBe(422);
+    }
+    expect((await list(staff, "&filter[vehicle_class]=private-car&filter[cover_type]=comprehensive")).data.map((row) => row.id)).toEqual(expect.arrayContaining([mine.id]));
     const forged = Buffer.from(JSON.stringify({ value: "1", id: mine.id })).toString("base64url");
     for (const sort of ["-created_at", "final_premium"]) expect((await call(staff, "GET", `/quotes?sort=${sort}&page[after]=${forged}`)).statusCode).toBe(400);
   });

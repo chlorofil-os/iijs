@@ -42,6 +42,9 @@ allow-extra-parameters = false
 # read. `contract-domain/schemathesis.test.mjs` checks both lists against the contract.
 [checks]
 not_a_server_error.enabled = true
+# 503 `no_active_rate_card` is the documented answer for a date no published tariff covers (doc 03 §11); a
+# generated `as_of` lands outside the seeded tariff.
+not_a_server_error.expected-statuses = ["2xx", "3xx", "4xx", "503"]
 status_code_conformance.enabled = true
 content_type_conformance.enabled = true
 response_headers_conformance.enabled = true
@@ -52,6 +55,11 @@ positive_data_acceptance.enabled = true
 positive_data_acceptance.expected-statuses = ["2xx", "304", "401", "403", "404", "409", "410", "413", "415", "422", "429", "5xx"]
 missing_required_header.enabled = true
 ignored_auth.enabled = true
+
+# The CSRF header belongs to the cookie session; with the bearer token of the run the server does not read it (doc 06
+# §1), so a generated invalid value would be "accepted". It is sent as one fixed value.
+[parameters]
+"header.X-XSRF-TOKEN" = "not-read-with-a-bearer-token"
 
 # Not fuzzed: the sign-in and step-up challenge endpoints (each call sends a code or a link and
 # counts against the rate limits of doc 06 §2) and payment recording (doc 06 §7: recording or
@@ -73,3 +81,9 @@ enabled = false
 [[operations]]
 include-operation-id = "authDeleteMe"
 enabled = false
+
+# A comparison answers 200 with a problem object in each column it cannot price, invalid inputs
+# included (QUO-01, the operation's description), so invalid input is not refused as a whole.
+[[operations]]
+include-operation-id = "quotesCalculateComparison"
+checks.negative_data_rejection.enabled = false

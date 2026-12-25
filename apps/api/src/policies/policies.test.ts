@@ -327,6 +327,7 @@ describe("finding policies", () => {
     expect(await ids("filter[q]=zubin")).toEqual([first.policy_id]);
     expect(await ids(`filter[q]=${encodeURIComponent(second.insurer_policy_number.slice(0, 12).toLowerCase())}`)).toEqual([second.policy_id]);
     expect(await ids("filter[vehicle_class]=pcv-bus")).toEqual([]);
+    expect((await call(finance, "GET", "/policies?filter[q]=a%00b")).statusCode).toBe(422);
   });
 });
 
@@ -392,6 +393,11 @@ describe("importing a file", () => {
   it("refuses a file it cannot read whole, and anyone but operations", async () => {
     for (const bad of ["", "just text", "Partner Code,Insurer\n1,2", `${HEADER},Lucky Number\n${",".repeat(18)}7`, `${HEADER}\n${",".repeat(17)}`]) expect([bad.slice(0, 30), (await send(ops, bad)).statusCode]).toEqual([bad.slice(0, 30), 422]);
     expect((await send(finance, HEADER)).statusCode).toBe(403);
+    const cut = `--x\r\ncontent-disposition: form-data; name="file"; filename="a.csv"\r\ncontent-type: text/csv\r\n\r\n${HEADER}`;
+    for (const [type, body] of [["multipart/form-data; boundary=x", cut], ["multipart/form-data", `${cut}\r\n--x--\r\n`]] as const) {
+      const answer = await call(ops, "POST", "/policies/import?dry_run=true", body, { "content-type": type });
+      expect([type, answer.statusCode, codeOf(answer)]).toEqual([type, 400, "bad_request"]);
+    }
     expect((await call(ops, "GET", `/import-jobs/not-an-id`)).statusCode).toBe(404);
     expect((await call(ops, "GET", "/policies/import")).body).toMatch(/^\uFEFF?partner code,insurer,policy number/);
   });

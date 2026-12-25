@@ -30,7 +30,7 @@ export function History({ confirm, onBook }: { confirm: FullContext["confirm"]; 
     try {
       const page = await api.get("/quotes", {
         ...(signal ? { signal } : {}),
-        query: { "page[size]": 10, "filter[mine]": "true", ...(after ? { "page[after]": after } : {}), ...(filter ? { "filter[q]": filter } : {}) },
+        query: { "page[size]": 10, "filter[mine]": "true", ...(after ? { "page[after]": after } : {}), ...(filter.trim() ? { "filter[q]": filter.trim() } : {}) },
       });
       if (signal?.aborted) return;
       setItems(old => after ? [...old, ...page.data.data] : page.data.data);

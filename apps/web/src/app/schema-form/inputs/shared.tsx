@@ -50,7 +50,7 @@ export function optionLabel(field: FieldSchema, value: FieldValue): string {
   const own = labelText(`form.option.${field.field}.${code}`, "");
   if (own !== "") return own;
   if (field.field === "inputs.vehicle_age" && typeof value === "number") {
-    return fill(labelText("form.age.years", "{n} years"), { n: value });
+    return value === 1 ? fill(labelText("form.age.year", "{n} year"), { n: value }) : fill(labelText("form.age.years", "{n} years"), { n: value });
   }
   if (PERCENT_ENUMS.has(field.field)) return `${code}%`;
   if (AMOUNT_ENUMS.has(field.field) && /^\d+(\.\d+)?$/.test(code)) {

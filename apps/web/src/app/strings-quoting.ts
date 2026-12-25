@@ -9,6 +9,7 @@ export const QUOTING_STRINGS = {
   // WEB-04 schema-form
   "form.label": "Quote details",
   "form.choose": "Choose…",
+  "form.age.year": "{n} year",
   "form.age.years": "{n} years",
   "form.section.policy": "Insurer & policy",
   "form.section.vehicle": "Vehicle",

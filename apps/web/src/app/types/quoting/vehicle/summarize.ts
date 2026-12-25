@@ -8,7 +8,7 @@ import { VEHICLE_TYPE, type VehicleData } from "./data";
 
 export function ageLabel(age: VehicleData["ageCode"]): string | undefined {
   if (age === undefined) return undefined;
-  if (typeof age === "number") return fill(t("form.age.years"), { n: age });
+  if (typeof age === "number") return fill(t(age === 1 ? "form.age.year" : "form.age.years"), { n: age });
   return labelText(`form.option.inputs.vehicle_age.${age}`, age);
 }
 

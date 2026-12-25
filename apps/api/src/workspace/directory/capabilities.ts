@@ -29,6 +29,8 @@ export interface CapabilityOptions {
   streamMaxSeconds?: number;
   /** Further contract Limits of an offered feature (WS-06: `assistantMaxRequestBytes`, `assistantMaxTools`). */
   limits?: Readonly<Record<string, number>>;
+  /** With feature `notifications`: contract NotificationsInfo (WS-05 connectors, `webPush`). */
+  notifications?: Readonly<Record<string, unknown>>;
 }
 
 /** The levels and auth of the first slice (the handlers' own tests): L0–L2, auth none. */
@@ -40,8 +42,8 @@ export const DEFAULT_CAPABILITIES: CapabilityOptions = { levels: ["L0", "L1", "L
  *   development stand-in adds `none` outside production (AP-00).
  * - conflictPolicy `client`: a stale document write is a 412 and a stale push mutation a
  *   conflict, both resolved by the client.
- * - features: only those served (no PUT …/schemas, export, import, activity, notifications or
- *   history yet).
+ * - features: only those served (no PUT …/schemas, export, import, activity or history yet);
+ *   `notifications` with the WS-05 member AP-00 passes.
  */
 export function capabilities(options: CapabilityOptions = DEFAULT_CAPABILITIES): Record<string, unknown> {
   return {
@@ -61,5 +63,6 @@ export function capabilities(options: CapabilityOptions = DEFAULT_CAPABILITIES):
       ...(options.limits ?? {}),
     },
     features: { ...(options.features ?? {}) },
+    ...(options.notifications === undefined ? {} : { notifications: structuredClone(options.notifications) }),
   };
 }

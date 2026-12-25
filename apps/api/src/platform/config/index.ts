@@ -6,7 +6,7 @@ import { ConfigError, parseEnv } from "./schema.js";
 import type { Config, ConfigIssue, ParsedEnv } from "./schema.js";
 
 export { ConfigError, Secret } from "./schema.js";
-export type { Config, ConfigIssue, KekConfig, LlmConfig, NotifyConfig, OAuthClientConfig, PdfConfig, StorageConfig } from "./schema.js";
+export type { Config, ConfigIssue, KekConfig, LlmConfig, NotifyConfig, OAuthClientConfig, PdfConfig, StorageConfig, WebPushConfig } from "./schema.js";
 
 /** The role the server connects as (doc 05 §11.2); calc_migrator is never used by the server. */
 const APP_ROLE = "calc_app";

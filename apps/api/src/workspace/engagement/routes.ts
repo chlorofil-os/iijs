@@ -89,6 +89,13 @@ export interface HandlerDeps {
   crypto: Pick<Crypto, "encryptField" | "decryptField">;
   notifier: Notifier;
   connectors: () => readonly ConnectorDecl[];
+  /**
+   * The request-forgery guard (targets.ts) at registration: the field-error detail of a refused
+   * webhook URL or push endpoint, null for an allowed one (OQ-82).
+   */
+  targetProblem: (url: string) => Promise<string | null>;
+  /** Web Push is offered (VAPID keys configured); without it a subscription is 501. */
+  webPush: boolean;
   now: () => Date;
   newId: () => string;
 }
@@ -101,6 +108,9 @@ const OFFSET_CURSOR = /^o(0|[1-9][0-9]{0,8})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const URI = /^[a-z][a-z0-9+.-]*:[^\s]+$/i;
 const MAX_TITLE = 100;
+
+/** The config members of a connector that name an outgoing target (the webhook's `url`). */
+const TARGET_FIELDS: Partial<Record<ConnectorDecl["kind"], string>> = { webhook: "url" };
 
 /** A request answer thrown from inside a transaction. */
 class Answer extends Error {
@@ -183,6 +193,15 @@ function listedChannel(row: ChannelRow): Record<string, unknown> {
 
 export function createEngagementHandlers(deps: HandlerDeps): EngagementHandlers {
   const { store, access, audience, crypto, notifier, now, newId } = deps;
+
+  /** The guard's field error for the target a connector config names, if it refuses it. */
+  async function targetOfConfig(decl: ConnectorDecl, config: Record<string, unknown>): Promise<HandlerResponse | null> {
+    const field = TARGET_FIELDS[decl.kind];
+    const url = field === undefined ? undefined : config[field];
+    if (typeof url !== "string") return null;
+    const detail = await deps.targetProblem(url);
+    return detail === null ? null : invalid(`/config/${field ?? ""}`, `${field ?? ""} ${detail}`);
+  }
 
   const engagementOf = (request: HandlerRequest): EngagementRepository =>
     request.caller ? deps.repository.as(request.caller.actor) : deps.repository;
@@ -295,6 +314,8 @@ export function createEngagementHandlers(deps: HandlerDeps): EngagementHandlers 
     if (!isPlainObject(config)) return invalid("/config", "config must be an object");
     const problemOfConfig = schemaProblem(decl.configSchema, config, "/config");
     if (problemOfConfig !== null) return invalidOf(problemOfConfig);
+    const refused = await targetOfConfig(decl, config);
+    if (refused !== null) return refused;
     const split = splitConfig(decl, config);
     const title = typeof body["title"] === "string" && body["title"] !== "" ? body["title"] : decl.title;
     const row: ChannelRow = {
@@ -338,6 +359,8 @@ export function createEngagementHandlers(deps: HandlerDeps): EngagementHandlers 
         const merged = { ...(await unsealed(row)), ...config };
         const bad = schemaProblem(decl.configSchema, merged, "/config");
         if (bad !== null) return invalidOf(bad);
+        const refused = await targetOfConfig(decl, merged);
+        if (refused !== null) return refused;
         const split = splitConfig(decl, merged);
         next.config = split.config;
         next.secretsEncrypted = await sealed(decl, split.secrets);
@@ -620,6 +643,10 @@ export function createEngagementHandlers(deps: HandlerDeps): EngagementHandlers 
         return invalid("/expirationTime", "expirationTime must be a number or null");
       }
       const endpoint = body["endpoint"];
+      // Without VAPID keys no push is sent, so no subscription is taken (contract 501).
+      if (!deps.webPush) return problem(501, "urn:chlorofil:problem:not-implemented", "Web Push not offered");
+      const refused = await deps.targetProblem(endpoint);
+      if (refused !== null) return invalid("/endpoint", `endpoint ${refused}`);
       const expiresAt = typeof expirationTime === "number" && Number.isFinite(expirationTime) ? new Date(expirationTime) : null;
       if (expiresAt !== null && Number.isNaN(expiresAt.getTime())) return invalid("/expirationTime", "expirationTime is out of range");
       const authEncrypted = await crypto.encryptField(keys["auth"] as string);

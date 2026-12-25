@@ -10,7 +10,7 @@ import type { Caller } from "../http.js";
 import { NO_ACCESS, createInMemoryWorkspaceRepository, createStoreHandlers } from "../store/index.js";
 import type { AccessView, Held, WorkspaceAccess, WorkspaceRepository } from "../store/index.js";
 import type { Role } from "../http.js";
-import { createEngagement, createInMemoryEngagementRepository } from "./index.js";
+import { createEngagement, createInMemoryEngagementRepository, defaultTargetPolicy } from "./index.js";
 import type { Audience, Engagement, FetchLike, InMemoryEngagementRepository, Person, WebPushKeys } from "./index.js";
 
 export const WS = "2f9b8a3e-6c1d-4e0a-9a51-6d3f0f4f2b10";
@@ -204,7 +204,15 @@ export interface Harness {
   audience: Audience;
   /** Workspaces archived by WS-07 (add one in a test). */
   archived: Set<string>;
+  /**
+   * The DNS of the forgery guard: host → addresses (set one in a test). A host not listed
+   * resolves to PUBLIC_ADDRESS; no test reaches the real DNS.
+   */
+  dns: Map<string, string[]>;
 }
+
+/** A public address every unlisted host of the harness DNS resolves to. */
+export const PUBLIC_ADDRESS = "93.184.215.14";
 
 /** Ids that sort by creation, as UUID v7 do. */
 function sequentialIds(): () => string {
@@ -254,6 +262,9 @@ export async function setup(options: { people?: Person[]; access?: WorkspaceAcce
   const { fetch, calls } = capturingFetch(() => webhook.status);
   const repository = createInMemoryEngagementRepository();
   const archived = new Set<string>();
+  const dns = new Map<string, string[]>();
+  const targets = defaultTargetPolicy(async (host) =>
+    (dns.get(host) ?? [PUBLIC_ADDRESS]).map((address) => ({ address, family: address.includes(":") ? (6 as const) : (4 as const) })));
   const audience = fixedAudience({ [WS]: people }, archived);
   const engagement = createEngagement({
     repository,
@@ -264,8 +275,9 @@ export async function setup(options: { people?: Person[]; access?: WorkspaceAcce
     jobs,
     crypto: fakeCrypto,
     fetch,
+    targets,
     now: clock.now,
     newId: sequentialIds(),
   });
-  return { clock, jobs, store, repository, engagement, calls, webhook, audience, archived };
+  return { clock, jobs, store, repository, engagement, calls, webhook, audience, archived, dns };
 }

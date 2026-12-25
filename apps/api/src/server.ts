@@ -6,9 +6,10 @@
 // AP-09 storage, AP-10 documents, AP-11 settings, AP-13 notify, AP-14 pdf, AP-15 observability,
 // AP-16 events, AP-18 authz, AP-20 housekeeping (wiring/platform.ts), IAM-01 to IAM-05,
 // IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-03 stream, WS-04
-// share, WS-07 directory, WS-06 assistant while offered) at `/api/chlorofil`. Of WS-05 engagement only the inbox is wired, as AP-13's
-// in-app channel; its contract routes and queues are not mounted yet (doc 11 OQ-75). Ports of units not
-// built yet have interim implementations below, each marked.
+// share, WS-05 engagement, WS-07 directory, WS-06 assistant while offered) at `/api/chlorofil`. WS-05's
+// inbox is also AP-13's in-app channel; its outgoing requests pass the request-forgery guard and Web Push
+// needs VAPID keys (OQ-82, wiring/engagement.ts). Ports of units not built yet have interim
+// implementations below, each marked.
 import { createPartnerEnricher } from "./partners/partners/index.js";
 import { reportRoutes } from "./reporting/reports/index.js";
 import { buildCommission } from "./wiring/commission.js";
@@ -17,6 +18,7 @@ import { buildPartners } from "./wiring/partners.js";
 import { registerPrivacyPorts } from "./wiring/privacy.js";
 import { registerInAppChannel } from "./wiring/notifications.js";
 import { mountClient } from "./wiring/client.js";
+import { buildEngagement, engagementCapabilities, engagementRoutes } from "./wiring/engagement.js";
 import { sql } from "kysely";
 import type { Config } from "./platform/config/index.js";
 import { createDb } from "./platform/db/index.js";
@@ -58,6 +60,8 @@ export interface Server {
   registerRoutes(routes: readonly Route[]): void;
   /** The platform units, for units wired outside this file and for tests. */
   readonly platform: PlatformUnits;
+  /** A request to the HTTP app without a listener (Fastify `inject`), for tests. */
+  inject(request: { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; url: string; headers?: Record<string, string>; payload?: string }): Promise<{ statusCode: number; body: string }>;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -116,6 +120,15 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
     registerPrivacyPorts(iam.privacy, { db, partners: partners.partners, statementExporter: commission.exporter });
     // AP-13's in-app channel: WS-05's inbox (doc 14 §6 `InAppChannel`), written in the notify.deliver job as `system`.
     registerInAppChannel(platform.notify, createInAppChannel({ repository: createEngagementRepository(db), audience: workspaceAudience(iam.users) }));
+    // What a caller holds: WS-07 membership over the whole workspace, WS-04 grants and redeemed
+    // links on card subtrees.
+    const access: WorkspaceAccess = {
+      view: (caller, ws) => db.withTransaction(caller.actor, async tx => ({
+        workspace: (await membershipOf(tx, caller, ws))?.held ?? null, cards: await share.cardsHeld(caller, ws),
+      })),
+    };
+    // WS-05 engagement in both roles: it defines its two AP-08 queues (worker runs them, web enqueues).
+    const engagement = buildEngagement(config, db, platform, { store: repository, access, users: iam.users });
 
     // Tier 2: the HTTP kernel with the guards of the higher units.
     app = await createApp({ config, csrf: iam.csrf, guards: guards(iam) });
@@ -132,14 +145,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       // AP-10: the multipart parser of upload routes (AP-05 leaves the transport to AP-10).
       await registerUploadParser(app.server);
 
-      // WS-01 / WS-02 / WS-04 / WS-07: the ChloroFilOS contract surface (doc 13 §6 Surface A).
-      // What a caller holds: WS-07 membership over the whole workspace, WS-04 grants and redeemed
-      // links on card subtrees.
-      const access: WorkspaceAccess = {
-        view: (caller, ws) => db.withTransaction(caller.actor, async tx => ({
-          workspace: (await membershipOf(tx, caller, ws))?.held ?? null, cards: await share.cardsHeld(caller, ws),
-        })),
-      };
+      // WS-01 / WS-02 / WS-04 / WS-05 / WS-07: the ChloroFilOS contract surface (doc 13 §6 Surface A).
+      const notifications = engagementCapabilities(engagement);
       const store = createStoreHandlers({ repository, access, basePath: CONTRACT_BASE });
       // WS-06: the assistant is offered only with an AP-19 driver and the AI flag on at start
       // (no provider is approved yet, OQ-47 and OQ-85); the flag is read only when a driver is set.
@@ -152,7 +159,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         capabilities: { levels: ["L0", "L1", "L2", "L3"], auth: [
           { type: "cookie", loginUrl: "/sign-in", cookieName: SESSION_COOKIE, csrf: { cookie: CSRF_COOKIE, header: CSRF_HEADER } },
           { type: "bearer" },
-        ], features: { streamTicket: true, ...(assistantOn ? { assistant: true } : {}) }, streamMaxSeconds: STREAM_MAX_SECONDS,
+        ], features: { streamTicket: true, ...notifications.features, ...(assistantOn ? { assistant: true } : {}) }, streamMaxSeconds: STREAM_MAX_SECONDS,
+        notifications: notifications.notifications,
         ...(assistantOn ? { limits: ASSISTANT_CAPABILITY_LIMITS } : {}) },
         ports: {
           list: async caller => {
@@ -189,7 +197,7 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       await mountContractSurface(app.server, {
         iam,
         bodyLimit: CONTRACT_BODY_LIMIT,
-        routes: contractRoutes({ directory, store, sync, share: shareHandlers }),
+        routes: [...contractRoutes({ directory, store, sync, share: shareHandlers }), ...engagementRoutes(engagement.handlers)],
         mount: (scope, csrf) => {
           registerStreamRoutes(scope, { stream, authenticator: iam.authenticator, csrf });
           if (assistantOn) {
@@ -220,6 +228,11 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
   const units = platform;
   return {
     platform: units,
+
+    async inject(request) {
+      const response = await built.server.inject(request);
+      return { statusCode: response.statusCode, body: response.body };
+    },
 
     registerRoutes(routes) {
       if (started) throw new Error("routes must be registered before start()");

@@ -11,6 +11,12 @@ import { ENV_KEYS } from "./schema.js";
 const APP_PASSWORD = "app-pw-1f9c77";
 const READONLY_PASSWORD = "ro-pw-7d2e41";
 const PEPPER = "pepper-fixture-0a1b2c3d4e5f";
+/** Web Push keys of the right form (the config checks the form, not the curve). */
+const WEB_PUSH = {
+  WEB_PUSH_PUBLIC_KEY: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString("base64url"),
+  WEB_PUSH_PRIVATE_KEY: Buffer.alloc(32, 9).toString("base64url"),
+  WEB_PUSH_SUBJECT: "mailto:push@example.com",
+};
 
 function devEnv(overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
   return {
@@ -183,6 +189,15 @@ describe("loadConfig: a valid environment", () => {
     expect(config.oauth.microsoft?.clientSecret.reveal()).toBe("fixture-microsoft-secret-1618");
   });
 
+  it("reads the Web Push key pair, the private key a secret, and leaves it out when unset (OQ-82)", () => {
+    expect(loadConfig(devEnv()).webPush).toBeUndefined();
+    const config = loadConfig(devEnv(WEB_PUSH));
+    expect(config.webPush?.publicKey).toBe(WEB_PUSH.WEB_PUSH_PUBLIC_KEY);
+    expect(config.webPush?.privateKey.reveal()).toBe(WEB_PUSH.WEB_PUSH_PRIVATE_KEY);
+    expect(config.webPush?.subject).toBe("mailto:push@example.com");
+    expect(JSON.stringify(config)).not.toContain(WEB_PUSH.WEB_PUSH_PRIVATE_KEY);
+  });
+
   it("ignores the keys of a driver that is not selected", () => {
     const config = loadConfig(devEnv({ S3_ENDPOINT: "not a url", SMTP_URL: "not a url", LLM_MODEL_FAST: "fixture-fast-model" }));
     expect(config.storage.driver).toBe("fs");
@@ -318,6 +333,17 @@ describe("loadConfig: missing or malformed keys", () => {
     expect(reasonOf(noSecret, "OAUTH_GOOGLE_CLIENT_SECRET")).toBe("missing");
     const noId = configError(devEnv({ OAUTH_MICROSOFT_CLIENT_SECRET: "fixture-microsoft-secret-1618" }));
     expect(noId.keys).toEqual(["OAUTH_MICROSOFT_CLIENT_ID"]);
+  });
+
+  it("rejects part of the Web Push keys and a malformed one", () => {
+    const half = configError(devEnv({ WEB_PUSH_PUBLIC_KEY: WEB_PUSH.WEB_PUSH_PUBLIC_KEY }));
+    expect(half.keys).toEqual(["WEB_PUSH_PRIVATE_KEY", "WEB_PUSH_SUBJECT"]);
+    expect(reasonOf(half, "WEB_PUSH_PRIVATE_KEY")).toBe("missing");
+    const shortKey = configError(devEnv({ ...WEB_PUSH, WEB_PUSH_PUBLIC_KEY: Buffer.alloc(33, 2).toString("base64url") }));
+    expect(shortKey.keys).toEqual(["WEB_PUSH_PUBLIC_KEY"]);
+    const badSubject = configError(devEnv({ ...WEB_PUSH, WEB_PUSH_SUBJECT: "push@example.com" }));
+    expect(badSubject.keys).toEqual(["WEB_PUSH_SUBJECT"]);
+    expect(badSubject.message).not.toContain(WEB_PUSH.WEB_PUSH_PRIVATE_KEY);
   });
 
   it("is a ConfigError, an Error, with one issue per key", () => {

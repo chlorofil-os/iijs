@@ -33,6 +33,8 @@ import { KIND, SCHEDULE_KEY, createNotifier, isDateTime } from "./notifications.
 import { createEngagementHandlers } from "./routes.js";
 import type { EngagementHandlers } from "./routes.js";
 import type { Audience, EngagementRepository, FetchLike } from "./types.js";
+import { defaultTargetPolicy, guardedFetch, targetProblem } from "./targets.js";
+import type { TargetPolicy } from "./targets.js";
 import { watchNotices } from "./watches.js";
 import { webPushSender } from "./webpush.js";
 import type { WebPushKeys } from "./webpush.js";
@@ -47,6 +49,8 @@ export type { InAppDelivery, InAppDeps, InAppInput, InAppOutcome } from "./inapp
 export { ENGAGEMENT_PRIVACY_NAME, engagementAnonymiser, engagementExporter } from "./privacy.js";
 export { SubscriptionGone, encryptPushPayload, vapidAuthorization, webPushSender } from "./webpush.js";
 export type { PushPayload, PushSender, PushTarget, WebPushKeys } from "./webpush.js";
+export { ALLOWED_PORTS, TargetRefused, checkTarget, defaultTargetPolicy, guardedFetch, isPublicAddress, systemResolver, targetProblem } from "./targets.js";
+export type { CheckedTarget, ResolvedAddress, Resolver, TargetPolicy } from "./targets.js";
 export { createEngagementRepository } from "./repository.js";
 export { createInMemoryEngagementRepository } from "./memory.js";
 export type { InMemoryEngagementRepository, InMemoryEngagementState } from "./memory.js";
@@ -80,11 +84,20 @@ export interface EngagementDeps {
   crypto: Pick<Crypto, "encryptField" | "decryptField">;
   /** Transports for the AP-13 kinds (WhatsApp, SMS, email); the webhook one is built in. */
   transports?: Transports;
-  /** The fetch of the webhook transport and of Web Push (global fetch by default). */
+  /**
+   * The request-forgery guard of the webhook and Web Push targets (targets.ts, OQ-82): checked at
+   * registration and, through the default fetch, at each delivery. `defaultTargetPolicy()` (the
+   * system DNS, public https targets) by default; tests pass their own resolver.
+   */
+  targets?: TargetPolicy;
+  /**
+   * The fetch of the webhook transport and of Web Push: by default `guardedFetch(targets)`, which
+   * connects only to the address it checked. A test double replaces it (and the delivery check).
+   */
   fetch?: FetchLike;
   /**
-   * The VAPID keys of Web Push; without them nothing is pushed and no `webPush` is declared.
-   * (confirm: AP-00 reads them from AP-01 config, which has no such keys yet)
+   * The VAPID keys of Web Push (AP-01 `webPush`, OQ-82); without them nothing is pushed, no
+   * `webPush` connector or member is declared and a subscription is refused (501).
    */
   webPush?: WebPushKeys;
   now?: () => Date;
@@ -127,7 +140,8 @@ export function createEngagement(deps: EngagementDeps): Engagement {
   const now = deps.now ?? (() => new Date());
   const newId = deps.newId ?? (() => uuidV7(now().getTime()));
   const log = deps.log ?? rootLogger;
-  const fetchImpl = deps.fetch ?? (globalThis.fetch as unknown as FetchLike);
+  const targets = deps.targets ?? defaultTargetPolicy();
+  const fetchImpl = deps.fetch ?? guardedFetch(targets);
   const transports: Transports = { webhook: webhookTransport(fetchImpl), ...deps.transports };
   const push = deps.webPush === undefined ? undefined : webPushSender(deps.webPush, fetchImpl, now);
   const declared: ConnectorDecl[] = declaredConnectors(transports);
@@ -143,6 +157,8 @@ export function createEngagement(deps: EngagementDeps): Engagement {
     crypto: deps.crypto,
     notifier,
     connectors: () => declared,
+    targetProblem: (url) => targetProblem(url, targets),
+    webPush: push !== undefined,
     now,
     newId,
   });

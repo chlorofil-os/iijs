@@ -164,15 +164,29 @@ describe("Web Push", () => {
     expect(h.calls).toHaveLength(1);
   });
 
-  it("without VAPID keys nothing is pushed and no webPush is declared", async () => {
+  it("without VAPID keys nothing is pushed, no webPush is declared and no subscription is taken (OQ-82)", async () => {
     const h = await setup();
-    await subscribe(h, browser());
+    const refused = await h.engagement.handlers.createPushSubscription(request({ body: browser().subscription, caller: caller(GRACE) }));
+    expect(refused.status).toBe(501);
+    expect(refused.body).toMatchObject({ type: "urn:chlorofil:problem:not-implemented", status: 501 });
+    expect(h.repository.state.push.size).toBe(0);
     await notifyGrace(h);
     await h.jobs.drainAll();
     expect(h.calls).toHaveLength(0);
     expect(h.repository.state.deliveries.size).toBe(0);
     expect(h.engagement.connectors().map((c) => c.kind)).not.toContain("webPush");
     expect(h.engagement.webPush()).toBeNull();
+  });
+
+  it("refuses an endpoint that is not a public https target, at registration (OQ-82)", async () => {
+    const h = await setup({ webPush: vapid().keys });
+    h.dns.set("push.internal.example", ["10.0.0.7"]);
+    for (const endpoint of ["https://push.internal.example/send/1", "https://127.0.0.1/send/1", "http://push.example.net/send/1", "https://push.example.net:9000/send/1"]) {
+      const response = await h.engagement.handlers.createPushSubscription(request({ body: { ...browser(endpoint).subscription }, caller: caller(GRACE) }));
+      expect(response.status, endpoint).toBe(400);
+      expect((response.body as { errors?: { pointer: string }[] }).errors?.[0]?.pointer).toBe("/endpoint");
+    }
+    expect(h.repository.state.push.size).toBe(0);
   });
 
   it("an expired subscription gets nothing", async () => {

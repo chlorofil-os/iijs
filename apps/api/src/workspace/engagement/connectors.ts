@@ -20,6 +20,7 @@ import type { ProviderRef } from "../../platform/notify/index.js";
 import type { FieldError } from "../http.js";
 import { isPlainObject } from "../http.js";
 import { chars } from "../store/index.js";
+import { TargetRefused } from "./targets.js";
 import type { ChannelTarget, FetchLike, NotificationLevel } from "./types.js";
 
 /** A connector created by form (specs/19 WS-05 LLD `ConnectorDecl`). */
@@ -266,8 +267,9 @@ export function webhookBody(message: DeliveryMessage): string {
 
 /**
  * The webhook transport. Redirects are not followed (a signed body goes to the configured URL
- * only); a non-2xx answer is a failure the job retries. (confirm: no allow-list of target hosts;
- * doc 20 lists inbound webhooks only)
+ * only); a non-2xx answer is a failure the job retries. AP-00's fetch is the request-forgery guard
+ * of targets.ts (public https targets only, checked again at each delivery); a target it refuses
+ * fails as `invalid_target` (OQ-82).
  */
 export function webhookTransport(fetchImpl: FetchLike): ChannelTransport {
   return {
@@ -286,6 +288,7 @@ export function webhookTransport(fetchImpl: FetchLike): ChannelTransport {
           redirect: "manual",
         });
       } catch (error) {
+        if (error instanceof TargetRefused) throw new NotifyError("invalid_target", "webhook target refused", { cause: error });
         throw new NotifyError("provider_failed", "webhook request failed", { cause: error });
       }
       if (!response.ok) throw new NotifyError("provider_failed", `webhook answered ${response.status}`);

@@ -87,6 +87,17 @@ export interface OAuthClientConfig {
   clientSecret: Secret;
 }
 
+/**
+ * The VAPID application server key of WS-05 Web Push (RFC 8292): the uncompressed P-256 public
+ * point and the private scalar, base64url, and the contact URI. Optional: without it Web Push is
+ * not offered (OQ-82). (confirm: key names)
+ */
+export interface WebPushConfig {
+  publicKey: string;
+  privateKey: Secret;
+  subject: string;
+}
+
 export interface Config {
   env: "development" | "staging" | "production";
   /** The virus scanner of AP-10. */
@@ -100,6 +111,8 @@ export interface Config {
   llm: LlmConfig;
   pdf: PdfConfig;
   oauth: Record<string, OAuthClientConfig>;
+  /** WS-05 Web Push; absent when none of its three keys is set. */
+  webPush?: WebPushConfig;
   /**
    * The development sign-in (doc 14 §8): a fixed seeded user, selected by DEV_SIGN_IN_EMAIL, that
    * signs in without a challenge. Absent when the key is unset; a production boot refuses the key.
@@ -190,6 +203,9 @@ export const ENV_KEYS = [
   "DEV_SIGN_IN_EMAIL", // (confirm: name) development sign-in user (doc 14 §8); refused in production
   "DEV_SIGN_IN_ROLES", // (confirm: name) comma-separated roles of that user; default super_admin
   "PDF_CHROMIUM_PATH", // (confirm: name) AP-14, optional: the Chromium executable
+  "WEB_PUSH_PUBLIC_KEY", // (confirm: name) WS-05 Web Push, optional: VAPID public key, base64url P-256 point
+  "WEB_PUSH_PRIVATE_KEY", // (confirm: name) secret: VAPID private key, base64url scalar
+  "WEB_PUSH_SUBJECT", // (confirm: name) mailto: or https: contact of the push services
 ] as const;
 
 export type EnvKey = (typeof ENV_KEYS)[number];
@@ -266,6 +282,15 @@ const roleList = z
   .string()
   .regex(/^[a-z_]+(,[a-z_]+)*$/)
   .transform((value) => [...new Set(value.split(","))]);
+
+/** base64url of exactly `bytes` bytes; `first` is the value of the first byte, if given. */
+function base64url(bytes: number, first?: number) {
+  return z.string().regex(/^[A-Za-z0-9_-]+$/).refine((value) => {
+    const decoded = Buffer.from(value, "base64url");
+    return decoded.length === bytes && (first === undefined || decoded[0] === first);
+  });
+}
+const vapidSubject = z.string().regex(/^(mailto:[^@\s]+@[^@\s]+|https:\/\/[^\s]+)$/);
 
 // --- Reading ---
 
@@ -378,6 +403,17 @@ function readDevSignIn(read: Reader): Config["devSignIn"] | null | undefined {
   return { email: address, roles };
 }
 
+/** All three keys or none: a partial Web Push key is an error, not a silent "no push". */
+function readWebPush(env: NodeJS.ProcessEnv, read: Reader): WebPushConfig | null | undefined {
+  const keys = ["WEB_PUSH_PUBLIC_KEY", "WEB_PUSH_PRIVATE_KEY", "WEB_PUSH_SUBJECT"] as const;
+  if (keys.every((key) => present(env[key]) === undefined)) return null;
+  const publicKey = read.required("WEB_PUSH_PUBLIC_KEY", base64url(65, 4));
+  const privateKey = read.required("WEB_PUSH_PRIVATE_KEY", base64url(32));
+  const subject = read.required("WEB_PUSH_SUBJECT", vapidSubject);
+  if (publicKey === undefined || privateKey === undefined || subject === undefined) return undefined;
+  return { publicKey, privateKey: new Secret(privateKey), subject };
+}
+
 function readOAuth(env: NodeJS.ProcessEnv, issues: ConfigIssue[]): Record<string, OAuthClientConfig> {
   const providers = new Set<string>();
   for (const key of Object.keys(env)) {
@@ -449,6 +485,7 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
   const chromiumPath = read.optional("PDF_CHROMIUM_PATH", text, undefined);
   const oauth = readOAuth(env, issues);
   const devSignIn = readDevSignIn(read);
+  const webPush = readWebPush(env, read);
 
   const parsed: ParsedEnv = {
     issues, env: nodeEnv, debug, publicOrigin, appUrl, devSignIn: present(env.DEV_SIGN_IN_EMAIL) !== undefined,
@@ -472,7 +509,8 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
     otp === undefined ||
     email === undefined ||
     llm === undefined ||
-    devSignIn === undefined
+    devSignIn === undefined ||
+    webPush === undefined
   ) {
     return parsed;
   }
@@ -490,5 +528,6 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
     oauth,
   };
   if (devSignIn !== null) parsed.config.devSignIn = devSignIn;
+  if (webPush !== null) parsed.config.webPush = webPush;
   return parsed;
 }

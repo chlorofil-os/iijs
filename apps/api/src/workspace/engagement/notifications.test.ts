@@ -4,10 +4,19 @@
 // cancelScheduledNotification, listNotifications, markNotificationsRead, deleteNotification,
 // getNotificationPreferences and putNotificationPreferences (`@chlorofil-os/core`
 // dist/contract/openapi.d.ts). Run against the in-memory doubles of harness.ts.
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { HandlerRequest, HandlerResponse } from "../http.js";
 import { ADA, CHILD, GRACE, LINUS, WS, caller, fixedAccess, onCards, setup, wholeWorkspace } from "./harness.js";
 import type { Harness } from "./harness.js";
+import type { WebPushKeys } from "./index.js";
+
+/** A VAPID key pair: Web Push is offered only with one (OQ-82). */
+function vapidKeys(): WebPushKeys {
+  const jwk = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" });
+  const point = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x ?? "", "base64url"), Buffer.from(jwk.y ?? "", "base64url")]);
+  return { publicKey: point.toString("base64url"), privateKey: jwk.d ?? "", subject: "mailto:ops@example.com" };
+}
 
 function request(part: Partial<HandlerRequest>): HandlerRequest {
   return { params: { ws: WS }, query: {}, headers: {}, ...part };
@@ -406,7 +415,7 @@ describe("preferences", () => {
 
 describe("push subscriptions", () => {
   it("upserts on endpoint and removes by endpoint", async () => {
-    const h = await setup();
+    const h = await setup({ webPush: vapidKeys() });
     const sub = { endpoint: "https://push.example.com/abc", keys: { p256dh: "BNc", auth: "xyz" } };
     const first = await h.engagement.handlers.createPushSubscription(request({ params: {}, body: sub, caller: caller(GRACE) }));
     expect(first.status).toBe(201);

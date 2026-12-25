@@ -16,6 +16,7 @@
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from "node:crypto";
 import type { ECDH, KeyObject } from "node:crypto";
 import { NotifyError } from "../../platform/notify/index.js";
+import { TargetRefused } from "./targets.js";
 import type { FetchLike } from "./types.js";
 
 /** The VAPID application server key pair and contact (RFC 8292 §2.1 `sub`). */
@@ -140,6 +141,7 @@ export function webPushSender(keys: WebPushKeys, fetchImpl: FetchLike, now: () =
           redirect: "manual",
         });
       } catch (error) {
+        if (error instanceof TargetRefused) throw new NotifyError("invalid_target", "push endpoint refused", { cause: error });
         throw new NotifyError("provider_failed", "push request failed", { cause: error });
       }
       if (response.status === 404 || response.status === 410) throw new SubscriptionGone(response.status);

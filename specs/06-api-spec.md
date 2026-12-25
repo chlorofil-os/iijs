@@ -128,7 +128,7 @@ The bundle includes `ncb_transfer_enabled`, `rate_card_rounding` and `insurer_ro
 | POST | `/partners/{id}/status` | operations | `{to, reason}` state machine (doc 04 §1.1); the transition is written to `audit_log` |
 | GET/POST | `/partners/{id}/documents` | operations/partner(own) | KYC upload (multipart; type/size/MIME enforced) |
 | POST | `/partners/{id}/documents/{doc}/verify` | operations | verify/reject |
-| GET/PUT | `/partners/{id}/kyc` (PAN, Aadhaar, bank, address, licence; masked on read), `/tax-profile` (`partners.tax_profiles`: category, PAN status, TDS section, GST registration) | operations (kyc) / finance (tax-profile) | KYC fields are encrypted at rest; a duplicate PAN returns a generic validation error |
+| GET/PUT | `/partners/{id}/kyc` (PAN, Aadhaar, bank, address, licence; masked on read), `/tax-profile` (`partners.tax_profiles`: category, PAN status, TDS section, GST registration) | operations (kyc) / finance (tax-profile) | KYC fields are encrypted at rest; a duplicate PAN returns a generic validation error; a partner with no KYC yet reads `200` with `kyc: null` and its gates, `404` only for an unknown partner (OQ-96) |
 | POST | `/partners/{id}/invite` | operations | issue a new invite magic link (revokes the old one; audited) |
 | GET | `/partners/{id}/statement?from&to&format=json|xlsx|csv|pdf` | operations/finance/partner(own) | sums over `commission.entries` (commission, GST, TDS, payable as 2-dp strings) and payout batches; CSV/XLSX hold the entries of the period; the PDF (up to 2 000 entries) is printed by the worker for the request and not kept, `503` `pdf_not_ready` after 25 s (OQ-76). The invoice PDF is `/payout-batches/{id}/invoice` |
 

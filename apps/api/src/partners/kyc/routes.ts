@@ -43,8 +43,9 @@ export function kycRoutes({ db, kyc, partners, documents }: { db: Database; kyc:
         void reply.header("Cache-Control", "no-store");
         return db.withTransaction(actorOf(request), async (trx) => {
           await requireModule(trx, "partners");
-          const id = partnerIdOf(principalOf(request), params["id"]);
-          return { ...(await kyc.getKycMasked(trx, id)), gates: await kyc.kycGates(trx, id) };
+          // An unknown partner is `404`; one with nothing recorded yet answers `kyc: null` with its gates.
+          const id = (await partners.getPartner(trx, partnerIdOf(principalOf(request), params["id"]))).partnerId;
+          return { kyc: await kyc.findKycMasked(trx, id), gates: await kyc.kycGates(trx, id) };
         });
       } }),
 

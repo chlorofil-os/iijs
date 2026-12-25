@@ -991,6 +991,8 @@ export interface paths {
         /**
          * Read a partner's KYC, masked
          * @description PAN and bank account come masked; never cached. The gates say which KYC proofs stand verified.
+         *     A partner with no KYC recorded yet answers `kyc: null` with its gates; `404` is an unknown partner.
+         *
          */
         get: operations["partnersGetKyc"];
         /**
@@ -2948,8 +2950,9 @@ export interface components {
             /** Format: date */
             licence_expires_on: string | null;
         };
-        /** @description The masked KYC and which proofs stand verified. */
-        PartnerKycWithGates: components["schemas"]["PartnerKyc"] & {
+        /** @description The masked KYC, `null` while none is recorded, and which proofs stand verified. */
+        PartnerKycWithGates: {
+            kyc: components["schemas"]["PartnerKyc"] | null;
             gates: {
                 pan: boolean;
                 bank: boolean;
@@ -5678,7 +5681,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The masked KYC and its gates. */
+            /** @description The masked KYC, or `null` when none is recorded, and its gates. */
             200: {
                 headers: {
                     [name: string]: unknown;

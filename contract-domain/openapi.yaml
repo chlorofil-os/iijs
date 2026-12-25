@@ -1720,11 +1720,13 @@ paths:
       tags: [partners]
       operationId: partnersGetKyc
       summary: Read a partner's KYC, masked
-      description: PAN and bank account come masked; never cached. The gates say which KYC proofs stand verified.
+      description: |
+        PAN and bank account come masked; never cached. The gates say which KYC proofs stand verified.
+        A partner with no KYC recorded yet answers `kyc: null` with its gates; `404` is an unknown partner.
       x-roles: [operations, finance, super_admin]
       responses:
         "200":
-          description: The masked KYC and its gates.
+          description: The masked KYC, or `null` when none is recorded, and its gates.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PartnerKycWithGates" }
@@ -5345,19 +5347,19 @@ components:
         licence_number: { type: [string, "null"] }
         licence_expires_on: { type: [string, "null"], format: date }
     PartnerKycWithGates:
-      description: The masked KYC and which proofs stand verified.
-      allOf:
-        - $ref: "#/components/schemas/PartnerKyc"
-        - type: object
-          required: [gates]
+      type: object
+      description: The masked KYC, `null` while none is recorded, and which proofs stand verified.
+      required: [kyc, gates]
+      properties:
+        kyc:
+          oneOf: [{ $ref: "#/components/schemas/PartnerKyc" }, { type: "null" }]
+        gates:
+          type: object
+          required: [pan, bank, authority_to_solicit]
           properties:
-            gates:
-              type: object
-              required: [pan, bank, authority_to_solicit]
-              properties:
-                pan: { type: boolean }
-                bank: { type: boolean }
-                authority_to_solicit: { type: boolean }
+            pan: { type: boolean }
+            bank: { type: boolean }
+            authority_to_solicit: { type: boolean }
     PartnerKycRequest:
       type: object
       description: |

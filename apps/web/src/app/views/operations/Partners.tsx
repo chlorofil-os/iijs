@@ -1,6 +1,5 @@
 /** Partners: the list, a new partner, and one partner with its status, KYC details and documents. */
 import { useState } from "react";
-import { isProblem } from "../../api-client";
 import { formatDate } from "../../locale";
 import { t } from "../../strings";
 import { Button, CheckField, Chip, DataTable, fieldErrors, Loading, Panel, Notice, ProblemBanner, Section, SelectField, TextField, type Tone, useAction, useLoad } from "../common";
@@ -68,22 +67,22 @@ function KycDialog({ partnerId, recorded, onClose, onDone }: { partnerId: string
 }
 
 function KycSection({ partnerId, canEdit, version, onChange }: { partnerId: string; canEdit: boolean; version: number; onChange: () => void }) {
-  const [state] = useLoad<KycDetails | null>((signal) => getKyc(partnerId, signal).catch((error: unknown) => {
-    if (isProblem(error, "not_found")) return null;
-    throw error;
-  }), `${partnerId}:${String(version)}`);
+  const [state] = useLoad<KycDetails>((signal) => getKyc(partnerId, signal), `${partnerId}:${String(version)}`);
   const [editing, setEditing] = useState(false);
-  const kyc = state.status === "ok" ? state.data : null;
+  const details = state.status === "ok" ? state.data : null;
+  const kyc = details?.kyc ?? null;
   return (
     <Section title={t("kyc.title")} actions={canEdit ? <Button onClick={() => setEditing(true)}>{t("kyc.edit")}</Button> : undefined}>
       {state.status === "loading" ? <Loading /> : null}
       {state.status === "error" ? <ProblemBanner error={state.error} /> : null}
-      {state.status === "ok" && kyc === null ? <p className="text-sm text-muted-foreground">{t("kyc.none")}</p> : null}
+      {details === null ? null : (
+        <div className="flex flex-wrap gap-2">
+          {(["pan", "bank", "authority_to_solicit"] as const).map((gate) => <Chip key={gate} label={word(details.gates[gate] ? "kyc.gate" : "kyc.gateOff", gate)} tone={details.gates[gate] ? "success" : "neutral"} />)}
+        </div>
+      )}
+      {details !== null && kyc === null ? <p className="text-sm text-muted-foreground">{t("kyc.none")}</p> : null}
       {kyc === null ? null : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {(["pan", "bank", "authority_to_solicit"] as const).map((gate) => <Chip key={gate} label={word(kyc.gates[gate] ? "kyc.gate" : "kyc.gateOff", gate)} tone={kyc.gates[gate] ? "success" : "neutral"} />)}
-          </div>
           <Facts rows={[
             [t("kyc.pan"), kyc.pan_masked], [t("kyc.account"), kyc.bank_account_masked], [t("kyc.ifsc"), kyc.ifsc_code], [t("kyc.bank"), kyc.bank_name], [t("kyc.holder"), kyc.account_holder_name],
             [t("kyc.address"), [kyc.address_line_1, kyc.address_line_2, kyc.city, kyc.pin_code].filter((part) => part !== null).join(", ")],

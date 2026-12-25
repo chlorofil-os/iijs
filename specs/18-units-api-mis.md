@@ -73,8 +73,8 @@ assertCanBePaid(tx, partnerId): Promise<void>                       // throws pa
 - **Purpose:** The regulated personal data of a partner: PAN and bank account under envelope encryption, duplicate-PAN detection, the KYC documents and their verification, licence expiry alerts.
 - **Owns:** `partners.kyc`; the partner-owned rows of `platform.documents` (through AP-10); function `partners.pan_hash_taken_elsewhere()`.
 - **Public interface:**
-  - Services: `getKycMasked`, `putKyc`, `verifyDocument`, `rejectDocument`, `getBankForPayout`, `getPanForStatutoryExport`, `kycGates`.
-  - Routes: `GET/PUT /partners/{id}/kyc` (operations; masked on read), `GET/POST /partners/{id}/documents` (operations, partner own), `POST /partners/{id}/documents/{doc}/verify` (operations).
+  - Services: `getKycMasked`, `findKycMasked`, `putKyc`, `verifyDocument`, `rejectDocument`, `getBankForPayout`, `getPanForStatutoryExport`, `kycGates`.
+  - Routes: `GET/PUT /partners/{id}/kyc` (operations; masked on read; a partner with nothing recorded reads `kyc: null` with its gates, OQ-96), `GET/POST /partners/{id}/documents` (operations, partner own), `POST /partners/{id}/documents/{doc}/verify` (operations).
   - Events published: `PartnerKycVerified`. Handled: `DocumentScanned` (AP-10).
   - Ports implemented: `DocumentOwnerPolicy` for owner kind `partner` (AP-10), `Anonymiser` (IAM-10).
   - Scheduled job (registered through AP-08 by AP-00): `kyc.licence-expiry`, daily.

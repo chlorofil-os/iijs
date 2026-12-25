@@ -28,7 +28,8 @@ export interface Partner {
   readonly created_at: string;
 }
 
-export interface KycDetails {
+/** A partner's KYC as recorded, PAN and bank account masked. */
+export interface PartnerKyc {
   readonly pan_masked: string;
   readonly aadhaar_last_four_digits: string | null;
   readonly bank_account_masked: string;
@@ -42,6 +43,11 @@ export interface KycDetails {
   readonly pin_code: string;
   readonly licence_number: string | null;
   readonly licence_expires_on: string | null;
+}
+
+/** The KYC, `null` while none is recorded, and which proofs stand verified. */
+export interface KycDetails {
+  readonly kyc: PartnerKyc | null;
   readonly gates: Readonly<Record<"pan" | "bank" | "authority_to_solicit", boolean>>;
 }
 
@@ -130,7 +136,7 @@ export const patchPartner = (id: string, body: object) => call<Partner>("PATCH",
 export const movePartner = (id: string, to: PartnerStatus, reason: string) => call<Partner>("POST", `/partners/${seg(id)}/status`, { body: { to, reason } });
 export const resendInvite = (id: string) => call<{ readonly invite_sent: boolean }>("POST", `/partners/${seg(id)}/invite`, { body: {} });
 export const getKyc = (id: string, signal?: AbortSignal) => getJson<KycDetails>(`/partners/${seg(id)}/kyc`, undefined, signal);
-export const putKyc = (id: string, body: object) => call<KycDetails>("PUT", `/partners/${seg(id)}/kyc`, { body });
+export const putKyc = (id: string, body: object) => call<PartnerKyc>("PUT", `/partners/${seg(id)}/kyc`, { body });
 
 /** `base` is the owner's path, `/partners/<id>` or `/policies/<id>`. */
 export const listDocuments = (base: string, signal?: AbortSignal) => getJson<Page<DocumentRow>>(`${base}/documents`, undefined, signal);

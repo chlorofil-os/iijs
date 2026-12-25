@@ -264,6 +264,18 @@ describe("PRT-02 details", () => {
     expect(log).not.toMatch(new RegExp(`${input.pan}|123456789012|Main Road|SBIN0001234`));
   });
 
+  it("answers a partner with nothing recorded with an empty KYC and its gates, and an unknown partner with 404", async () => {
+    const { id } = await add();
+    const empty = await call(ops, "GET", `/partners/${id}/kyc`);
+    expect([empty.statusCode, empty.json()]).toEqual([200, { kyc: null, gates: { pan: false, bank: false, authority_to_solicit: false } }]);
+    expect((await call(finance, "GET", `/partners/${id}/kyc`)).statusCode).toBe(200);
+    const unknown = await call(ops, "GET", `/partners/${randomUUID()}/kyc`);
+    expect([unknown.statusCode, unknown.json()]).toMatchObject([404, { code: "not_found" }]);
+    expect((await call(ops, "PUT", `/partners/${id}/kyc`, details())).statusCode).toBe(200);
+    const recorded = await call(ops, "GET", `/partners/${id}/kyc`);
+    expect([recorded.statusCode, recorded.json()]).toMatchObject([200, { kyc: { bank_account_masked: "********9012", ifsc_code: "SBIN0001234" }, gates: { pan: false, bank: false } }]);
+  });
+
   it("answers a PAN in use exactly like a malformed one, and records the refusal", async () => {
     const [first, second] = [await add(), await add()];
     const input = details();
@@ -271,7 +283,7 @@ describe("PRT-02 details", () => {
     const shape = (answer: { json: () => unknown }) => ({ ...(answer.json() as object), request_id: undefined });
     const taken = await call(ops, "PUT", `/partners/${second.id}/kyc`, input);
     expect(shape(taken)).toEqual(shape(await call(ops, "PUT", `/partners/${second.id}/kyc`, { ...input, pan: "BAD" })));
-    expect((await call(ops, "GET", `/partners/${second.id}/kyc`)).statusCode).toBe(404);
+    expect((await call(ops, "GET", `/partners/${second.id}/kyc`)).json()).toMatchObject({ kyc: null });
     const { rows } = await system<{ rows: { n: string }[] }>((trx) => sql`select count(*) as n from platform.audit_log where entity_id = ${second.id} and action_name = 'partner_duplicate_pan_refused'`.execute(trx));
     expect(rows[0]?.n).toBe("1");
   });
@@ -342,7 +354,7 @@ describe("PRT-02 documents and activation", () => {
     const { rows: audits } = await system<{ rows: { n: string }[] }>((trx) =>
       sql`select count(*) as n from platform.audit_log where action_name = 'document.reject' and entity_id in (${sql.join(proofs)})`.execute(trx));
     expect(audits[0]?.n).toBe("3");
-    expect((await call(ops, "GET", `/partners/${id}/kyc`)).json()).toMatchObject({ licence_number: "LIC-2" });
+    expect((await call(ops, "GET", `/partners/${id}/kyc`)).json()).toMatchObject({ kyc: { licence_number: "LIC-2" } });
   });
 
   it("keeps the authority of a verified licence while its renewal waits for a check, until the renewal is verified or the old one expires", async () => {

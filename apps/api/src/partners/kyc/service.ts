@@ -120,6 +120,12 @@ export function createKyc({ crypto, documents, events, setSolicitationAuthority 
       return masked(row);
     },
 
+    /** The masked KYC, or `null` while none is recorded. */
+    async findKycMasked(trx: Db, partnerId: string): Promise<KycMasked | null> {
+      const row = await rowOf(trx, partnerId);
+      return row === undefined ? null : masked(row);
+    },
+
     async putKyc(trx: Db, staff: Principal, partnerId: string, input: KycInput): Promise<PutKycOutcome> {
       await sql`select pg_advisory_xact_lock(hashtext(${`partners.kyc:${partnerId}`}))`.execute(trx);
       const before = await rowOf(trx, partnerId);

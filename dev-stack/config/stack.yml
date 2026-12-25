@@ -39,7 +39,7 @@ database:
   name: calc_v2_dev
   user: calc_v2
   password: calc_v2
-  version: "16"
+  version: "18"
 
 routes:
   app: app

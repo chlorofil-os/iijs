@@ -1,6 +1,6 @@
 # @calc-v2/api
 
-Database layer for calc-v2 (PostgreSQL 16, one schema per bounded context: `iam`, `catalog`, `tariff`, `quotes`, `partners`, `policies`, `commission`, `platform`). The model is specified in `specs/05-data-model.md`; every SQL reference is schema-qualified (`iam.users`) and no role relies on `search_path`.
+Database layer for calc-v2 (PostgreSQL 18, one schema per bounded context: `iam`, `catalog`, `tariff`, `quotes`, `partners`, `policies`, `commission`, `platform`). The model is specified in `specs/05-data-model.md`; every SQL reference is schema-qualified (`iam.users`) and no role relies on `search_path`.
 
 - Migrations: `db/migrations/NNNN_*.sql`, plain SQL, forward-only, one transaction per file.
   `npm run db:migrate -w apps/api` (or `npm run migrate` / `./ssmd db:migrate`) applies pending files in order and

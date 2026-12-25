@@ -100,7 +100,7 @@ A driver is selected by one environment variable per concern (`STORAGE_DRIVER`, 
 
 ## 5. Database
 
-- **Version:** PostgreSQL 18 (decided, OQ-92); the same major version in every environment: the images of `deploy/db`, CI (both workflow files) and development (the dev stack still runs 16, OQ-92). A move to the next major is one change for all of them; an installation on 16 moves with `deploy/db/upgrade-major.sh`.
+- **Version:** PostgreSQL 18 (decided, OQ-92); the same major version in every environment: the images of `deploy/db`, CI (both workflow files) and the dev stack. A move to the next major is one change for all of them; an installation on 16 moves with `deploy/db/upgrade-major.sh`.
 - **Roles:** `calc_migrator` (migrations only), `calc_app` (the server), `calc_readonly` (reports), `calc_definer` (doc 05 §11.2). Each has its own credential; the server never holds the migrator's.
 - **Pooling:** PgBouncer 1.26 in transaction mode with `max_prepared_statements` on, in M and L (decided, OQ-92; `deploy/db/pgbouncer-start.sh`). It is safe because the actor settings are transaction-local (`set_config(…, true)`, doc 05 §11.2) and no code relies on session state. pg-boss goes through the pooler: it takes transaction-scoped locks only and does not LISTEN. The migrator, which holds a session advisory lock, connects to the primary directly (M `db:5432`, L HAProxy `db:5432`).
 - **Connections budget:** `web` pool size × web processes + `worker` pool size × workers ≤ pooler limit < PostgreSQL `max_connections`; the numbers are per profile in the runtime config (`deploy/profiles/*.db.env.example`), not in code. `deploy/db/budget.sh` checks it: each process holds `DATABASE_POOL_MAX` as `calc_app` plus pg-boss's 4, and `DATABASE_POOL_MAX` as `calc_readonly`; the two pooler limits and the direct connections stay under `max_connections`, because after a failover in M, or with the read replica down in L, both reach one node.
@@ -145,7 +145,7 @@ Keep local diagnostics available. External telemetry and error-reporting export 
 | Logs | structured JSON to stdout: request id, actor kind, route, status, duration; mobile, PAN and tokens masked (doc 08) | shipped by the collector, 1 year retention in India for security logs (doc 05 §11.1) |
 | Metrics | `/metrics` (Prometheus text) on a private port | scraped, dashboards, alert rules |
 | Traces | off | OTLP, sampled; trace id in logs and in problem responses (`request_id`) |
-| Health | `/healthz` (process up), `/readyz` (database reachable, migrations at the expected version, required drivers reachable) | used by the load balancer and the deploy |
+| Health | `/healthz` (process up), `/readyz` (the primary reachable, migrations at the expected version, required drivers reachable; the read path is reported, `degraded` when it fails, OQ-92) | used by the load balancer and the deploy |
 | Errors | logged with stack and request id | error tracker with release tagging |
 
 Metrics every deployment exports: request rate, errors and latency per route group; `calculate` latency; queue depth and oldest job age per queue group; job failures and dead letters; OTP sent, failed and throttled; open SSE streams; database pool in use and wait time; replication lag; PDF render time; provider latency and error rate; payout batches per state; days since the last successful backup and since the last restore test.

@@ -26,7 +26,7 @@ images:
   mailpit: axllent/mailpit:latest
   minio: minio/minio:latest
   meilisearch: getmeili/meilisearch:v1.9
-  pgvector: pgvector/pgvector:pg16
+  pgvector: pgvector/pgvector:pg18
   db_ui: adminer:latest
   cache_ui: rediscommander/redis-commander:latest
   # Pinned exactly: a Playwright image and the Playwright package in the repo

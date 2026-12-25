@@ -209,7 +209,7 @@ derive_services() {
     case "$DB_ENGINE" in
         mysql)    export DB_IMAGE="$(_cfg IMAGES_MYSQL):$(_cfgd DATABASE_VERSION 8.0)"
                   export DB_INTERNAL_PORT; DB_INTERNAL_PORT="$(_cfg PORTS_MYSQL)" ;;
-        postgres) export DB_IMAGE="$(_cfg IMAGES_POSTGRES):$(_cfgd DATABASE_VERSION 16)"
+        postgres) export DB_IMAGE="$(_cfg IMAGES_POSTGRES):$(_cfgd DATABASE_VERSION 18)"
                   export DB_INTERNAL_PORT; DB_INTERNAL_PORT="$(_cfg PORTS_POSTGRES)" ;;
         *)
             # No database. The mysql/postgres service definitions still have to

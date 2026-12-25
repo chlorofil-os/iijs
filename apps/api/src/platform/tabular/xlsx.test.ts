@@ -96,7 +96,16 @@ describe("the XLSX codec", () => {
       writer.push({ a: values[index]! });
     }
     // Deflated rows reach the stream before end(): nothing waits for the whole sheet.
-    for (let tries = 0; tries < 100 && headerBytes() <= before + 100_000; tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    // Waits on the stream itself, not a wall clock: a busy machine deflates slower, and the test's own limit bounds the wait.
+    await new Promise<void>((resolve) => {
+      const reached = () => {
+        if (headerBytes() <= before + 100_000) return;
+        writer.stream.off("data", reached);
+        resolve();
+      };
+      writer.stream.on("data", reached);
+      reached();
+    });
     expect(headerBytes()).toBeGreaterThan(before + 100_000);
     writer.end();
     await new Promise((resolve) => writer.stream.on("end", resolve));

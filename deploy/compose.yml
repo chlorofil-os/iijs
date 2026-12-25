@@ -36,7 +36,9 @@ services:
   worker:
     <<: *app
     image: calc-v2-api-render:${IMAGE_TAG:?}
-    depends_on: { db: { condition: service_healthy } }
+    # pdfprep is reached on its own internal network (POL-04); the worker starts without it.
+    networks: [app, pdfprep]
+    depends_on: { db: { condition: service_healthy }, pdfprep: { condition: service_started, required: false } }
 
   clamd:
     image: clamav/clamav:1.4
@@ -44,6 +46,26 @@ services:
     networks: [app]
     volumes: [signatures:/var/lib/clamav]
     healthcheck: { test: ["CMD", "clamdcheck.sh"], interval: 30s, timeout: 10s, start_period: 300s, retries: 3 }
+
+  # POL-04 policy file reader (doc 20 §4): text only, no masking, no model. Internal network, no egress,
+  # read-only root, a small /tmp, no privileges, memory and CPU capped.
+  pdfprep:
+    build: ./pdfprep
+    image: calc-v2-pdfprep:1
+    restart: unless-stopped
+    init: true
+    networks: [pdfprep]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 64
+    environment: { PDFPREP_MAX_BYTES: "5242880", PDFPREP_MAX_PAGES: "30", PDFPREP_TIMEOUT_SECONDS: "60", PDFPREP_CONCURRENCY: "2" }
+    healthcheck: { test: ["CMD", "python3", "/app/pdfprep.py", "--check"], interval: 30s, timeout: 5s, retries: 3 }
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
 
   migrate:
     image: calc-v2-api:${IMAGE_TAG:?}
@@ -77,6 +99,9 @@ services:
 networks:
   app:
     ipam: { config: [{ subnet: "${SUBNET:-172.31.250}.0/24" }] }
+  # No gateway out: pdfprep and the worker reach each other and nothing else.
+  pdfprep:
+    internal: true
 
 volumes:
   pgdata:

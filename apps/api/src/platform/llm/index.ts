@@ -45,6 +45,8 @@ export interface LlmRequest {
   userId?: string;
   /** Mask identifiers in the message text before sending (default true). */
   redact?: boolean;
+  /** Log the masked prompt and output previews (default true); false logs counts only (POL-04: no field values). */
+  previews?: boolean;
   signal?: AbortSignal;
 }
 
@@ -84,6 +86,8 @@ export interface DocumentInput {
   userId?: string;
   /** Legacy hint. Server-side masking is mandatory regardless of this value. */
   redact?: boolean;
+  /** Log the masked prompt and output previews (default true). */
+  previews?: boolean;
   maxOutputTokens?: number;
   signal?: AbortSignal;
 }
@@ -303,8 +307,7 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
           output_tokens: result.usage.outputTokens,
           cache_read_input_tokens: result.usage.cacheReadInputTokens,
           cache_creation_input_tokens: result.usage.cacheCreationInputTokens,
-          prompt_preview: prepared.promptPreview,
-          output_preview: preview(result.text),
+          ...(request.previews === false ? {} : { prompt_preview: prepared.promptPreview, output_preview: preview(result.text) }),
         });
         return result;
       },
@@ -391,6 +394,7 @@ export function createLlm(config: Config, options: LlmOptions = {}): Llm {
         ...(input.userId === undefined ? {} : { userId: input.userId }),
         // Text parts were handled above; the messages are sent as built.
         redact: false,
+        ...(input.previews === undefined ? {} : { previews: input.previews }),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       };
       // The documents passed the gate above; only extractStructured may send them.

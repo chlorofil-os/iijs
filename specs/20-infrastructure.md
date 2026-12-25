@@ -55,6 +55,7 @@ flowchart LR
   K[worker processes<br/>pg-boss queues + schedules] --> PB
   W & K --> OBJ[(object storage)]
   K --> AV[clamd]
+  K --> PP[pdfprep: internal, no egress]
   K --> EXT[SMS / WhatsApp / email / AI provider]
   W & K --> KMS[secret manager / KMS]
   W & K -. OTLP .-> COL[telemetry collector]
@@ -92,6 +93,7 @@ Rules: schedules run once across the fleet (pg-boss guarantees it); every job is
 | Virus scan | AP-10 | scan(stream) → clean / infected / error | `clamd` (all) · `none` allowed **only** when `NODE_ENV` is not production |
 | PDF | AP-14 | render(template, data) → bytes | in-process Chromium (S) · worker pool (M, L) |
 | LLM | AP-19 | turn, extract | `off` (default) · `local` (loopback) · `compatible` (HTTPS) · `claude`. Enabled endpoints use the Messages protocol. |
+| Policy file text (AI-1) | AP-10 client, POL-04 | `POST /extract` (PDF, PNG, JPEG) → text per page | `pdfprep` sidecar (`deploy/pdfprep`: poppler-utils and tesseract-ocr as separate processes, never MuPDF) on an internal network with the worker · none: `PDFPREP_ADDRESS` unset, policy extraction off. It never masks or calls a model; POL-04 masks. |
 | Telemetry | AP-15 | logs, metrics, traces | stdout + `/metrics` (all) · opt-in OTLP exporter |
 | Read side | RPT-01 | reporting connection | primary (S) · read replica via `DATABASE_READONLY_URL` (M, L) |
 | Cache | TAR-04 | tariff bundle | process memory (all); no shared cache is needed because the bundle is keyed by checksums |
@@ -133,7 +135,7 @@ For minimal deployments, mount a versioned, read-only key file from a host secre
 - **CDN (L):** static assets only. API responses are not cached at the edge; the tariff bundle uses ETag revalidation to the origin.
 - **WAF and limits:** request size caps (doc 06 §11), per-IP connection limits and a coarse request rate at the edge; the precise auth limits stay in the app (`iam.throttles`). The edge sets the client IP header and the app trusts it only from the edge's addresses (`TRUSTED_PROXIES`).
 - **SSE:** proxy buffering off and idle timeout above the stream heartbeat for the stream path.
-- **Network zones:** only the edge is public. App, database, pooler, `clamd` and object storage are on a private network; the database accepts connections only from app hosts and the backup host. Outbound access from the app is limited to the configured providers.
+- **Network zones:** only the edge is public. App, database, pooler, `clamd` and object storage are on a private network; `pdfprep` is on an internal network of its own that only the worker joins, with no route out; the database accepts connections only from app hosts and the backup host. Outbound access from the app is limited to the configured providers.
 - **Webhooks in** (provider delivery receipts, connector callbacks): verified by signature, on their own path with their own limits.
 
 ## 8. Observability

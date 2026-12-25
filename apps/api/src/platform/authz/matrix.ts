@@ -164,6 +164,8 @@ const rules: Record<string, AccessRule> = {
   "POST /policies/:id/documents": withOwnPartner(OPS),
   "GET /import-jobs/:id": withOwnPartner(OPS),
   "POST /extract/policy": withOwnPartner(OPS),
+  // POL-04: the draft, for the user who asked (doc 06 reads it from /import-jobs/{id}, POL-03's). (confirm, OQ-94)
+  "GET /extract/policy/:id": withOwnPartner(OPS),
   "GET /policyholders": withOwnPartner(OPS_FIN),
   "GET /policyholders/:id": withOwnPartner(OPS_FIN),
 

@@ -397,6 +397,18 @@ export const featureFlags = define<z.output<typeof featureFlagsSchema>>({
   public: false, // (confirm: the client may need idv_helper; not in the doc 06 /app-config list)
 });
 
+/**
+ * AI-1, reading a policy file into a booking draft (POL-04): a gate of its own beside `features.flags.ai_features`,
+ * off until counsel approves processing for the configured provider and location (OQ-47). (confirm: OQ-94)
+ */
+export const aiPolicyExtraction = define<boolean>({
+  key: "ai.policy_extraction",
+  jsonType: "boolean",
+  schema: z.boolean(),
+  fallback: false,
+  public: false,
+});
+
 const encryptionConfigSchema = z
   .object({
     /** Public key fingerprints and key versions only: private keys are never stored (OQ-46). */
@@ -440,6 +452,7 @@ export const SETTINGS: readonly SettingDef<any, any>[] = Object.freeze([
   renewalReminders,
   partnerSelfBookingEnabled,
   featureFlags,
+  aiPolicyExtraction,
   encryptionConfig,
 ]);
 

@@ -15,6 +15,7 @@
 // Like AP-08, the unit is built by AP-00 (`createDocuments`) and handed to the units that list
 // AP-10. (confirm: factory shape)
 import { Readable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import multipart from "@fastify/multipart";
 import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -38,6 +39,8 @@ import type { ScanOutcome, Scanner } from "./scan.js";
 import { extensionOf, sniffMediaType } from "./sniff.js";
 
 export { createClamdScanner } from "./clamd.js";
+export { PDFPREP_MAX_FILE_BYTES, PDFPREP_MAX_PAGES, PdfprepError, createPdfprepClient } from "./pdfprep.js";
+export type { Pdfprep, PdfprepFailure, PdfprepMediaType, PdfprepPage } from "./pdfprep.js";
 export { devPassScanner, NoScannerError } from "./scan.js";
 export type { ScanOutcome, Scanner } from "./scan.js";
 export { extensionOf, sniffMediaType } from "./sniff.js";
@@ -135,6 +138,13 @@ export interface Documents {
   current(trx: Db, owner: Owner, type: DocumentType): Promise<DocumentRef | null>;
   /** Every version of a type that stands verified, newest first: a newer upload waiting for a decision takes nothing away. */
   verified(trx: Db, owner: Owner, type: DocumentType): Promise<DocumentRef[]>;
+  /** One document the principal may read (the owner's read check, RLS of the caller's transaction). */
+  find(trx: Db, p: Principal, documentId: string): Promise<DocumentRef>;
+  /**
+   * The bytes of a document the principal may read, for server-side processing (POL-04): refused with
+   * `document_not_scanned` (409) unless the malware scan is clean. The read is audited, as a download is.
+   */
+  readScanned(trx: Db, p: Principal, documentId: string): Promise<{ ref: DocumentRef; bytes: Uint8Array }>;
   /** A signed URL valid 10 minutes, after the owner's read check (behaviour 5). */
   signedDownload(p: Principal, documentId: string): Promise<{ url: string; expires_at: string }>;
   signedUrl(trx: Db, documentId: string): Promise<{ url: string; expires_at: string }>;
@@ -598,6 +608,22 @@ export function createDocuments(deps: DocumentsDeps): Documents {
         if (id !== null) query = query.where(column, "=", id);
       }
       return ((await query.orderBy("version_number", "desc").execute()) as DocumentRow[]).map(toRef);
+    },
+
+    async find(trx, p, documentId) {
+      const row = await findRow(trx, documentId);
+      const owner = ownerOfRow(row);
+      if (!(await policyOf(owner).canRead(p, owner))) throw problem("forbidden");
+      return toRef(row);
+    },
+
+    async readScanned(trx, p, documentId) {
+      const ref = await this.find(trx, p, documentId);
+      if (ref.virus_scan_status !== "clean") throw problem("document_not_scanned", { status: 409, detail: "The file has not passed the malware scan yet." });
+      const row = await findRow(trx, documentId);
+      const bytes = await buffer(await storage.store.get(row.storage_object_key));
+      await audit(trx, { action: "document.read", entityType: "document", entityId: ref.document_id, metadata: { document_type: ref.document_type, purpose: "processing" } });
+      return { ref, bytes: new Uint8Array(bytes) };
     },
 
     async signedUrl(trx, documentId) {

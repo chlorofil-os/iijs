@@ -102,6 +102,8 @@ export interface Config {
   env: "development" | "staging" | "production";
   /** The virus scanner of AP-10. */
   clamd?: { host: string; port: number };
+  /** The `pdfprep` sidecar that reads the text of a policy file for POL-04 (doc 20 §4); unset, AI-1 stays off. */
+  pdfprep?: { host: string; port: number };
   http: { host: string; port: number; publicOrigin: string; trustedProxies?: string[]; webRoot?: string };
   placement: { tenantId: string | null; epoch: number; driver: "postgres"; mode: "dedicated" };
   db: { appUrl: string; readonlyUrl: string; poolMax: number };
@@ -172,6 +174,7 @@ export const ENV_KEYS = [
   "TRUSTED_PROXIES", // doc 20 §7, optional: addresses or CIDR ranges whose X-Forwarded-For is believed
   "WEB_ROOT", // doc 20 §9, optional: the folder of the built PWA; unset, something else serves it
   "CLAMD_ADDRESS", // doc 20 §4, optional: host:port of the virus scanner; unset, uploads stay unscanned outside development
+  "PDFPREP_ADDRESS", // doc 20 §4, optional: host:port of the pdfprep sidecar (POL-04); unset, policy extraction is off
   "TENANT_ID", "PLACEMENT_EPOCH", "DATABASE_DRIVER", "TENANCY_MODE",
   "DATABASE_URL", // the calc_app connection
   "DATABASE_READONLY_URL", // doc 20 §4: the calc_readonly connection (primary or replica)
@@ -482,6 +485,7 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
   const llm = readLlm(read);
   const webRoot = read.optional("WEB_ROOT", text, undefined);
   const clamd = read.optional("CLAMD_ADDRESS", hostAndPort, undefined);
+  const pdfprep = read.optional("PDFPREP_ADDRESS", hostAndPort, undefined);
   const chromiumPath = read.optional("PDF_CHROMIUM_PATH", text, undefined);
   const oauth = readOAuth(env, issues);
   const devSignIn = readDevSignIn(read);
@@ -525,6 +529,7 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
     llm,
     pdf: { chromiumPath },
     ...(clamd === undefined ? {} : { clamd }),
+    ...(pdfprep === undefined ? {} : { pdfprep }),
     oauth,
   };
   if (devSignIn !== null) parsed.config.devSignIn = devSignIn;

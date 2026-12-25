@@ -14,6 +14,7 @@ import { createPartnerEnricher } from "./partners/partners/index.js";
 import { reportRoutes } from "./reporting/reports/index.js";
 import { buildCommission } from "./wiring/commission.js";
 import { buildPolicies } from "./wiring/policies.js";
+import { buildExtraction } from "./wiring/extraction.js";
 import { buildPartners } from "./wiring/partners.js";
 import { registerPrivacyPorts } from "./wiring/privacy.js";
 import { registerInAppChannel } from "./wiring/notifications.js";
@@ -123,6 +124,8 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
 
     const partners = buildPartners(platform, iam);
     const policies = buildPolicies(platform, partners.partners);
+    // POL-04 (AI-1): its queues in both roles; off by default (wiring/extraction.ts).
+    const extraction = buildExtraction(config, platform, partners.partners);
     const commission = buildCommission(platform, partners.partners, partners.kyc, iam.users, policies.booking);
     // IAM-10: the modules' Anonymiser and DataExporter ports (doc 14 §6).
     registerPrivacyPorts(iam.privacy, { db, partners: partners.partners, statementExporter: commission.exporter });
@@ -230,6 +233,7 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
       registerDomainRoutes(app, tariffRoutes(tariff));
       registerDomainRoutes(app, partners.routes);
       registerDomainRoutes(app, policies.routes);
+      registerDomainRoutes(app, extraction.routes);
       registerDomainRoutes(app, commission.routes);
       registerDomainRoutes(app, reportRoutes(db));
     }

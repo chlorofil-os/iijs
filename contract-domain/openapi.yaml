@@ -8,7 +8,7 @@
 # are added by the phase that builds them. (confirm: the specs do not say where the skeleton stops)
 # The MIS operations the PRT-01 to PRT-03, POL-01 to POL-03, POL-05, COM-01 to COM-06 and RPT-01
 # handlers serve (doc 06 §5 to §7, `/dashboard/{name}` of §8) follow, matched to their route
-# schemas and problem codes. Not yet: `/extract/policy` (no handler).
+# schemas and problem codes. POL-04 adds `/extract/policy` and its draft, `/extract/policy/{id}`.
 #
 # Rules for every addition:
 # - one operation per doc 06 table row, operationId <tag><Verb><Noun>, x-roles on every operation;
@@ -2217,6 +2217,62 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  /extract/policy:
+    post:
+      tags: [policies]
+      operationId: policiesExtractPolicy
+      summary: Read a stored policy file into a booking draft
+      description: "Starts the job that reads a policy file (a `current_policy` or `prior_policy` document of a policy, scanned clean) into a booking draft for a person to check (AI-1). Nothing is booked. Off by default: `403` `feature_disabled` while AI-1 is off or not configured; a file not scanned clean yet is `409` `document_not_scanned`; another document is `422`. The draft is read from `GET /extract/policy/{id}`. A partner may when booking is enabled for it."
+      x-roles: [operations, super_admin, partner]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PolicyExtractionRequest" }
+      responses:
+        "202":
+          description: The job that reads the file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PolicyExtractionAccepted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableContent" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  /extract/policy/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The `job_id` of the extraction.
+        schema: { $ref: "#/components/schemas/Uuid" }
+    get:
+      tags: [policies]
+      operationId: policiesGetPolicyExtraction
+      summary: State and draft of a policy file extraction
+      description: "For the user who started it; the draft is kept for 24 hours, then `404`. A job that ended without a draft answers its problem: `502` `extraction_failed` when the file or the model could not be read, `403` `feature_disabled` when AI-1 was switched off first."
+      x-roles: [operations, super_admin, partner]
+      responses:
+        "200":
+          description: The state, and the draft once the job is done.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PolicyExtractionJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
   /policies/{id}:
     parameters:
       - $ref: "#/components/parameters/PolicyId"
@@ -3708,6 +3764,21 @@ components:
                 title: Service Unavailable
                 status: 503
                 code: no_active_rate_card
+                request_id: 0193b1a4-7c2e-7d3a-9f41-2b6c8e0d5a17
+
+    BadGateway:
+      description: A service the request depends on did not give a usable answer (`extraction_failed`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            extractionFailed:
+              value:
+                type: about:blank
+                title: Bad Gateway
+                status: 502
+                code: extraction_failed
                 request_id: 0193b1a4-7c2e-7d3a-9f41-2b6c8e0d5a17
 
   examples:
@@ -5677,6 +5748,67 @@ components:
                   row: { type: integer, minimum: 1 }
                   field: { type: string }
                   message: { type: string }
+    PolicyExtractionRequest:
+      type: object
+      description: A policy file stored for a policy that has passed the malware scan.
+      required: [document_id]
+      properties:
+        document_id: { $ref: "#/components/schemas/Uuid" }
+      additionalProperties: false
+    PolicyExtractionAccepted:
+      type: object
+      description: The extraction job.
+      required: [job_id]
+      properties:
+        job_id: { $ref: "#/components/schemas/Uuid" }
+    PolicyExtractionJob:
+      type: object
+      description: State of an extraction; `draft` once it is `completed`.
+      required: [state]
+      properties:
+        state: { type: string, enum: [pending, completed] }
+        draft: { $ref: "#/components/schemas/BookingDraft" }
+    DraftField:
+      type: object
+      description: "One field of a booking draft: the value as the booking takes it, the model's confidence from 0 to 1 (`0.00` when empty) and the page it was read on. No `value` when the file did not give one that checks."
+      required: [confidence]
+      properties:
+        value: { type: string }
+        confidence: { type: string, pattern: '^(0\.\d{2}|1\.00)$' }
+        source_page: { type: integer, minimum: 1 }
+    BookingDraft:
+      type: object
+      description: "A prefilled booking for a person to check and submit through `POST /policies`. `warnings` name the fields left out and the consistency hints, never a value."
+      required: [insurer_slug, insurer_policy_number, line_of_business, policy_start_on, policy_end_on, issued_on, net_premium_amount, own_damage_premium_amount, third_party_premium_amount, policyholder, warnings]
+      properties:
+        insurer_slug: { $ref: "#/components/schemas/DraftField" }
+        insurer_policy_number: { $ref: "#/components/schemas/DraftField" }
+        line_of_business: { $ref: "#/components/schemas/DraftField" }
+        policy_start_on: { $ref: "#/components/schemas/DraftField" }
+        policy_end_on: { $ref: "#/components/schemas/DraftField" }
+        issued_on: { $ref: "#/components/schemas/DraftField" }
+        net_premium_amount: { $ref: "#/components/schemas/DraftField" }
+        own_damage_premium_amount: { $ref: "#/components/schemas/DraftField" }
+        third_party_premium_amount: { $ref: "#/components/schemas/DraftField" }
+        motor:
+          type: object
+          required: [cover_type, vehicle_class_code, fuel_type, vehicle_registration_number, vehicle_make, vehicle_model]
+          properties:
+            cover_type: { $ref: "#/components/schemas/DraftField" }
+            vehicle_class_code: { $ref: "#/components/schemas/DraftField" }
+            fuel_type: { $ref: "#/components/schemas/DraftField" }
+            vehicle_registration_number: { $ref: "#/components/schemas/DraftField" }
+            vehicle_make: { $ref: "#/components/schemas/DraftField" }
+            vehicle_model: { $ref: "#/components/schemas/DraftField" }
+        policyholder:
+          type: object
+          required: [full_name, mobile_number]
+          properties:
+            full_name: { $ref: "#/components/schemas/DraftField" }
+            mobile_number: { $ref: "#/components/schemas/DraftField" }
+        warnings:
+          type: array
+          items: { type: string }
     Policyholder:
       type: object
       description: A policyholder of one partner.

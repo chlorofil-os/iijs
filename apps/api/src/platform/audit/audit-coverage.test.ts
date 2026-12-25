@@ -26,7 +26,7 @@ const NO_STATE_CHANGE: Readonly<Record<string, string>> = {
 };
 
 /** Matrix keys no unit serves yet. */
-const NOT_SERVED_YET: readonly string[] = ["POST /extract/policy"];
+const NOT_SERVED_YET: readonly string[] = [];
 
 /**
  * Routes whose path is built at run time or adapted by the composition root, with the unit

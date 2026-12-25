@@ -1234,6 +1234,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extract/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a stored policy file into a booking draft
+         * @description Starts the job that reads a policy file (a `current_policy` or `prior_policy` document of a policy, scanned clean) into a booking draft for a person to check (AI-1). Nothing is booked. Off by default: `403` `feature_disabled` while AI-1 is off or not configured; a file not scanned clean yet is `409` `document_not_scanned`; another document is `422`. The draft is read from `GET /extract/policy/{id}`. A partner may when booking is enabled for it.
+         */
+        post: operations["policiesExtractPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extract/policy/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `job_id` of the extraction. */
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * State and draft of a policy file extraction
+         * @description For the user who started it; the draft is kept for 24 hours, then `404`. A job that ended without a draft answers its problem: `502` `extraction_failed` when the file or the model could not be read, `403` `feature_disabled` when AI-1 was switched off first.
+         */
+        get: operations["policiesGetPolicyExtraction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies/{id}": {
         parameters: {
             query?: never;
@@ -3227,6 +3270,51 @@ export interface components {
                 }[];
             };
         };
+        /** @description A policy file stored for a policy that has passed the malware scan. */
+        PolicyExtractionRequest: {
+            document_id: components["schemas"]["Uuid"];
+        };
+        /** @description The extraction job. */
+        PolicyExtractionAccepted: {
+            job_id: components["schemas"]["Uuid"];
+        };
+        /** @description State of an extraction; `draft` once it is `completed`. */
+        PolicyExtractionJob: {
+            /** @enum {string} */
+            state: "pending" | "completed";
+            draft?: components["schemas"]["BookingDraft"];
+        };
+        /** @description One field of a booking draft: the value as the booking takes it, the model's confidence from 0 to 1 (`0.00` when empty) and the page it was read on. No `value` when the file did not give one that checks. */
+        DraftField: {
+            value?: string;
+            confidence: string;
+            source_page?: number;
+        };
+        /** @description A prefilled booking for a person to check and submit through `POST /policies`. `warnings` name the fields left out and the consistency hints, never a value. */
+        BookingDraft: {
+            insurer_slug: components["schemas"]["DraftField"];
+            insurer_policy_number: components["schemas"]["DraftField"];
+            line_of_business: components["schemas"]["DraftField"];
+            policy_start_on: components["schemas"]["DraftField"];
+            policy_end_on: components["schemas"]["DraftField"];
+            issued_on: components["schemas"]["DraftField"];
+            net_premium_amount: components["schemas"]["DraftField"];
+            own_damage_premium_amount: components["schemas"]["DraftField"];
+            third_party_premium_amount: components["schemas"]["DraftField"];
+            motor?: {
+                cover_type: components["schemas"]["DraftField"];
+                vehicle_class_code: components["schemas"]["DraftField"];
+                fuel_type: components["schemas"]["DraftField"];
+                vehicle_registration_number: components["schemas"]["DraftField"];
+                vehicle_make: components["schemas"]["DraftField"];
+                vehicle_model: components["schemas"]["DraftField"];
+            };
+            policyholder: {
+                full_name: components["schemas"]["DraftField"];
+                mobile_number: components["schemas"]["DraftField"];
+            };
+            warnings: string[];
+        };
         /** @description A policyholder of one partner. */
         Policyholder: {
             policyholder_id: components["schemas"]["Uuid"];
@@ -3757,6 +3845,15 @@ export interface components {
         };
         /** @description No published rate card or guideline covers the date (`no_active_rate_card`). */
         ServiceUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description A service the request depends on did not give a usable answer (`extraction_failed`). */
+        BadGateway: {
             headers: {
                 [name: string]: unknown;
             };
@@ -6097,6 +6194,71 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    policiesExtractPolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description CSRF token. Required with the cookie session, not used with a bearer token. */
+                "X-XSRF-TOKEN"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyExtractionRequest"];
+            };
+        };
+        responses: {
+            /** @description The job that reads the file. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExtractionAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    policiesGetPolicyExtraction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `job_id` of the extraction. */
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state, and the draft once the job is done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExtractionJob"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            502: components["responses"]["BadGateway"];
         };
     };
     policiesGetPolicy: {

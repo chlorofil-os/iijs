@@ -211,6 +211,7 @@ function handleTurn(principal: Principal, ws: string, req: TurnRequest, reply: F
 - **Errors:** upstream failure → an SSE error event with a problem body; limit exceeded → `429` or `413`.
 - **Tests:** scripted turn with a stub AP-19; a request over 16 KB is refused; no tool is executed server-side; key never appears in a response.
 - **Built (2026-12-25):** behind `features.flags.ai_features` and a configured AP-19 driver, both off by default: while off the route is not mounted and `/capabilities` does not offer `assistant`. Tested against a stub AP-19 only; no provider is approved (OQ-47). Limits and prompt policy: OQ-85.
+- **ChloroFilOS 0.5.0 (2026-12-25):** a user message may be parts: text as text, a card mention as a delimited reference (id and title, untrusted user data), an attachment refused with `422 unsupported-attachment`, as no L5 or attachment media type is declared (OQ-91).
 
 ---
 

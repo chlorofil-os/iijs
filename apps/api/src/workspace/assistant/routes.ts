@@ -6,7 +6,8 @@
 //
 // Statuses before the stream opens: 400 an invalid request, 401 no session, 403 a blocked login
 // or a missing second factor, 404 an unknown workspace or one the caller does not reach, 413 the
-// request, the context or the tool calls of the turn over the limit, 429 a quota (Retry-After),
+// request, the context, the card mentions or the tool calls of the turn over the limit, 422 an
+// attachment (`unsupported-attachment`), 429 a quota (Retry-After),
 // 501 the flag switched off since the route was mounted. A turn is user activity: IAM-04
 // `sessionOf` slides the idle expiry, as any request does.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";

@@ -2,7 +2,7 @@
 // a book, client or vehicle scope, the model is offered the allow-list only, a refused call reaches
 // the loop as the refusal tool, and a refused turn asks no model and changes no card.
 import type { CommandRegistry } from "@chlorofil-os/core";
-import type { AssistantEvent, ModelProvider, ModelTool } from "@chlorofil-os/core/assistant/provider.js";
+import type { AssistantEvent, AssistantMessage, ModelProvider, ModelTool } from "@chlorofil-os/core/assistant/provider.js";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
 import { contextUnder, playTurn, stubModel, turnRequest } from "./evals/stub";
@@ -107,5 +107,15 @@ describe("the guarded provider", () => {
     await playTurn(provider, turnRequest(contextUnder("book"), OFFERED));
     expect(byWorkspace.get("ws-1")?.requests).toHaveLength(1);
     expect(byWorkspace.get("ws-2")?.requests).toHaveLength(1);
+  });
+
+  it("hands a user message of parts (0.5.0: text and card mentions) and the card titles to the model unchanged", async () => {
+    const model = stubModel([[{ type: "end", reason: "stop" }]]);
+    const provider = guardedProvider(() => model, () => "ws-1", () => undefined);
+    const messages: AssistantMessage[] = [{ role: "user", content: [{ type: "text", text: "Quote for" }, { type: "card", cardId: "client-1" }] }];
+    const cardTitles = new Map([["client-1", "Client A"]]);
+    await playTurn(provider, { ...turnRequest(contextUnder("book"), OFFERED), messages, cardTitles });
+    expect(model.requests[0]?.messages).toEqual(messages);
+    expect(model.requests[0]?.cardTitles).toBe(cardTitles);
   });
 });

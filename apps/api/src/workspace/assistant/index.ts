@@ -9,11 +9,16 @@
 // does not exist (404) and /capabilities does not offer it. A flag switched off after start
 // answers 501 per turn. No provider is approved yet (OQ-47): the driver stays off. (confirm:
 // the flag and the defaults, OQ-85)
+//
+// ChloroFilOS 0.5.0: a user message is a string or parts. Text parts are text, a card mention is a
+// delimited reference (id and title, untrusted user data), and an attachment is refused with 422
+// `unsupported-attachment`; /capabilities declares no L5 and no `assistantAttachmentMimes`, so the
+// composer offers no attach control (OQ-91).
 import type { Llm } from "../../platform/llm/index.js";
 import { ASSISTANT_LIMITS } from "./policy.js";
 
 export { ASSISTANT_LIMITS, SYSTEM_PROMPT } from "./policy.js";
-export type { ToolDecl, TurnMessage, TurnRequest, TurnToolCall } from "./policy.js";
+export type { ToolDecl, TurnMessage, TurnRequest, TurnToolCall, UserPart } from "./policy.js";
 export { createAssistant } from "./turn.js";
 export type { Assistant, AssistantEvent, AssistantOptions, TurnSink } from "./turn.js";
 export { registerAssistantRoutes, sseFrame } from "./routes.js";

@@ -20,7 +20,7 @@ import { notFound, problem, unauthenticated, validationFailed } from "../http.js
 import type { Caller, HandlerResponse } from "../http.js";
 import { reaches } from "../store/index.js";
 import type { WorkspaceAccess } from "../store/index.js";
-import { ASSISTANT_LIMITS, SYSTEM_PROMPT, TurnLimiter, byteLength, readTurn, tierOf, toModelMessages, toModelTools } from "./policy.js";
+import { ASSISTANT_LIMITS, SYSTEM_PROMPT, TurnLimiter, byteLength, mentionCount, readTurn, tierOf, toModelMessages, toModelTools } from "./policy.js";
 
 type ToolUseBlock = Extract<LlmResult["content"][number], { type: "tool_use" }>;
 
@@ -97,6 +97,10 @@ export function createAssistant(options: AssistantOptions): Assistant {
       const read = readTurn(body);
       if (!read.ok) {
         if (read.kind === "invalid") return validationFailed(read.errors);
+        if (read.kind === "attachment") {
+          log.info("assistant turn refused", { user_id: caller.userId, workspace_id: ws, outcome: "attachment" });
+          return problem(422, "urn:chlorofil:problem:unsupported-attachment", "Attachment not supported", { detail: read.detail });
+        }
         log.info("assistant turn refused", { user_id: caller.userId, workspace_id: ws, outcome: "too_large", request_bytes: byteLength(body) });
         return problem(413, PAYLOAD_TOO_LARGE, "Payload too large", { detail: read.detail });
       }
@@ -117,6 +121,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
         request_bytes: byteLength(body),
         context_bytes: request.contextBytes,
         messages: request.messages.length,
+        mentions: mentionCount(request.messages),
         tools: request.tools.length,
       };
 

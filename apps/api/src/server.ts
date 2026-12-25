@@ -6,7 +6,7 @@
 // AP-09 storage, AP-10 documents, AP-11 settings, AP-13 notify, AP-14 pdf, AP-15 observability,
 // AP-16 events, AP-18 authz, AP-20 housekeeping (wiring/platform.ts), IAM-01 to IAM-05,
 // IAM-08, IAM-09 (wiring/iam.ts), and the ChloroFilOS contract surface (WS-01 store, WS-02 sync, WS-03 stream, WS-04
-// share, WS-07 directory) at `/api/chlorofil`. Of WS-05 engagement only the inbox is wired, as AP-13's
+// share, WS-07 directory, WS-06 assistant while offered) at `/api/chlorofil`. Of WS-05 engagement only the inbox is wired, as AP-13's
 // in-app channel; its contract routes and queues are not mounted yet (doc 11 OQ-75). Ports of units not
 // built yet have interim implementations below, each marked.
 import { createPartnerEnricher } from "./partners/partners/index.js";
@@ -40,6 +40,9 @@ import type { StreamService } from "./workspace/stream/index.js";
 import { createShare, createShareHandlers, createShareRepository, subscribeShareHandlers } from "./workspace/share/index.js";
 import type { SharePeople } from "./workspace/share/index.js";
 import { CONTRACT_BASE, contractRoutes, mountContractSurface } from "./wiring/contract.js";
+import { createLlm } from "./platform/llm/index.js";
+import { featureFlags } from "./platform/settings/index.js";
+import { ASSISTANT_CAPABILITY_LIMITS, assistantOffered, createAssistant, registerAssistantRoutes } from "./workspace/assistant/index.js";
 import { buildPlatform } from "./wiring/platform.js";
 import type { PlatformOptions, PlatformUnits } from "./wiring/platform.js";
 import { buildTariff, tariffRoutes } from "./wiring/tariff.js";
@@ -138,12 +141,19 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         })),
       };
       const store = createStoreHandlers({ repository, access, basePath: CONTRACT_BASE });
+      // WS-06: the assistant is offered only with an AP-19 driver and the AI flag on at start
+      // (no provider is approved yet, OQ-47 and OQ-85); the flag is read only when a driver is set.
+      const llm = createLlm(config);
+      const settings = platform.settings;
+      const aiFlag = async (): Promise<boolean> => (await settings.getSetting(featureFlags)).ai_features;
+      const assistantOn = assistantOffered(llm, llm.enabled && (await aiFlag()));
       const directory = createDirectoryHandlers({
         repository, access, basePath: CONTRACT_BASE,
         capabilities: { levels: ["L0", "L1", "L2", "L3"], auth: [
           { type: "cookie", loginUrl: "/sign-in", cookieName: SESSION_COOKIE, csrf: { cookie: CSRF_COOKIE, header: CSRF_HEADER } },
           { type: "bearer" },
-        ], features: { streamTicket: true }, streamMaxSeconds: STREAM_MAX_SECONDS },
+        ], features: { streamTicket: true, ...(assistantOn ? { assistant: true } : {}) }, streamMaxSeconds: STREAM_MAX_SECONDS,
+        ...(assistantOn ? { limits: ASSISTANT_CAPABILITY_LIMITS } : {}) },
         ports: {
           list: async caller => {
             const granted = await share.workspacesGranted(caller);
@@ -180,7 +190,12 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
         iam,
         bodyLimit: CONTRACT_BODY_LIMIT,
         routes: contractRoutes({ directory, store, sync, share: shareHandlers }),
-        mount: (scope, csrf) => registerStreamRoutes(scope, { stream, authenticator: iam.authenticator, csrf }),
+        mount: (scope, csrf) => {
+          registerStreamRoutes(scope, { stream, authenticator: iam.authenticator, csrf });
+          if (assistantOn) {
+            registerAssistantRoutes(scope, { assistant: createAssistant({ llm, enabled: aiFlag, access }), authenticator: iam.authenticator, csrf });
+          }
+        },
       });
 
       // Public routes outside /api/v1: the manifest at the site root, the fs storage download.

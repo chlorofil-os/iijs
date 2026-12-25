@@ -27,6 +27,8 @@ export interface CapabilityOptions {
   features?: Readonly<Record<string, boolean>>;
   /** With L3: the longest a stream stays open before the server ends it (the client reconnects). */
   streamMaxSeconds?: number;
+  /** Further contract Limits of an offered feature (WS-06: `assistantMaxRequestBytes`, `assistantMaxTools`). */
+  limits?: Readonly<Record<string, number>>;
 }
 
 /** The levels and auth of the first slice (the handlers' own tests): L0–L2, auth none. */
@@ -56,6 +58,7 @@ export function capabilities(options: CapabilityOptions = DEFAULT_CAPABILITIES):
       mutationIdRetentionSeconds: DOCUMENT_LIMITS.mutationIdRetentionSeconds,
       pollMinSeconds: POLL_MIN_SECONDS,
       ...(options.streamMaxSeconds === undefined ? {} : { streamMaxSeconds: options.streamMaxSeconds }),
+      ...(options.limits ?? {}),
     },
     features: { ...(options.features ?? {}) },
   };

@@ -209,6 +209,7 @@ function handleTurn(principal: Principal, ws: string, req: TurnRequest, reply: F
   7. Behind a feature flag in `platform.settings`; sending documents to the model is a separate unit (POL-04) and a separate gate (`OQ-47`).
 - **Errors:** upstream failure → an SSE error event with a problem body; limit exceeded → `429` or `413`.
 - **Tests:** scripted turn with a stub AP-19; a request over 16 KB is refused; no tool is executed server-side; key never appears in a response.
+- **Built (2026-12-25):** behind `features.flags.ai_features` and a configured AP-19 driver, both off by default: while off the route is not mounted and `/capabilities` does not offer `assistant`. Tested against a stub AP-19 only; no provider is approved (OQ-47). Limits and prompt policy: OQ-85.
 
 ---
 

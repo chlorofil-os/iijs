@@ -156,6 +156,7 @@ Alerts (M, L), each with a runbook: error rate or latency over the SLO (doc 08 �
 
 - **CI** (Gitea Actions on the lab runners *(confirm)*): install → `npm run check` (lint, types, unit and golden tests, boundary and cycle check, comment and catalog checks) → build images → contract tests against the built image with an ephemeral PostgreSQL → e2e suite of the phase → publish the image tagged by commit SHA.
 - **Supply chain:** lockfile install only; dependency and secret scanning; image scan; an SBOM per image; images signed and the signature checked at deploy (doc 12 §1). A deploy refuses a dirty tree or an unsigned image.
+- **Registry and signing (OQ-93):** the images are standard OCI images in a private registry named by `REGISTRY` (`<host>/<owner>`; by default a self-hosted Gitea's built-in container registry, `ghcr.io` the alternative), tagged with the full commit SHA, which is never replaced. `deploy/publish.sh` builds, pushes and signs each pushed digest with cosign and a key pair (`COSIGN_KEY`, password in `COSIGN_PASSWORD`; a KMS reference works too) and attaches the CycloneDX SBOM as an attestation; it runs where the private key is, never on the deploy host. No signature goes to Sigstore's public transparency log, which would publish private releases. `deploy.sh` and `rollback.sh` verify the signature and the attestation with the public key (`COSIGN_PUBLIC_KEY`) and pull by the verified digest, never by a tag; the release history records both digests, and a rollback verifies the recorded ones again. cosign is a pinned release fetched and checked against its SHA-256 by `deploy/cosign.sh`. Registry credentials are the operator's `docker login`, never in the repository.
 - **Images:** `api` (Node; also serves the built PWA) and `api-render` (the same plus Chromium and fonts) so `web` nodes stay small. Profile S uses `api-render` for its single process.
 - **Environments:**
 
@@ -215,7 +216,7 @@ Added to the catalogue of doc 14 §3.8; their HLD is the sections above.
 | OPS-09 | `telemetry` | Collector configuration, dashboards, alert rules, runbook links | `deploy/telemetry/` (collector config, dashboards as code, alert rules); each alert names its runbook | AP-15 | P3 |
 | OPS-10 | `secrets-keys` | Secret injection per profile and the rotation runbooks | `deploy/secrets/README.md` (no values), rotation scripts, a rotation rehearsal in staging | AP-01, AP-06 | P3 |
 | OPS-11 | `database-ops` | Pooler, replication, failover, backup configuration, the `migrate` one-shot | `deploy/postgres/` (pooler config, backup config, failover runbook); the restore drill script | AP-03, OPS-06 | P3 |
-| OPS-12 | `release` | The CI pipeline, image signing, SBOM, deploy and rollback scripts, smoke checks | `.gitea/workflows/`, `deploy/deploy.sh`, `deploy/rollback.sh`, `deploy/smoke.sh`, `deploy/lib/releases.sh` (OQ-90) | OPS-02, OPS-03, OPS-04 | P0–P3 |
+| OPS-12 | `release` | The CI pipeline, image signing, SBOM, deploy and rollback scripts, smoke checks | `.gitea/workflows/`, `deploy/publish.sh`, `deploy/deploy.sh`, `deploy/rollback.sh`, `deploy/smoke.sh`, `deploy/cosign.sh`, `deploy/lib/releases.sh`, `deploy/lib/images.sh` (OQ-90, OQ-93) | OPS-02, OPS-03, OPS-04 | P0–P3 |
 
 ## 14. Deployment decisions and open choices
 

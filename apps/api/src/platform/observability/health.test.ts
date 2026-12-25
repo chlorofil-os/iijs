@@ -127,6 +127,23 @@ describe("health routes", () => {
     expect(response.body.checks).toEqual({ database: "failed" });
   });
 
+  it("a failed check that is not required leaves /readyz at 200, degraded, and names it (OQ-92)", async () => {
+    const { log, logged } = recorder();
+    const replica: ReadinessCheck = { ...failing("database_readonly", "replica down"), required: false };
+    const response = await route(buildHealthRoutes([ok("database"), replica], log), "/readyz").handler();
+    expect(response).toEqual({ status: 200, body: { status: "degraded", checks: { database: "ok", database_readonly: "failed" } } });
+    expect(logged.map((entry) => entry.level)).toEqual(["warn"]);
+  });
+
+  it("a check that is not required never makes /readyz ready alone, nor hides a failed primary", async () => {
+    const { log } = recorder();
+    const replica: ReadinessCheck = { ...ok("database_readonly"), required: false };
+    const alone = await route(buildHealthRoutes([replica], log), "/readyz").handler();
+    expect(alone.status).toBe(503);
+    const primaryDown = await route(buildHealthRoutes([failing("database", "down"), replica], log), "/readyz").handler();
+    expect(primaryDown).toEqual({ status: 503, body: { status: "unavailable", checks: { database: "failed", database_readonly: "ok" } } });
+  });
+
   it("/readyz is not ready when no check was registered", async () => {
     const { log } = recorder();
     const response = await route(buildHealthRoutes([], log), "/readyz").handler();

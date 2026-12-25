@@ -141,11 +141,12 @@ export async function buildServer(config: Config, role: ProcessRole, options: Pl
     // Tier 2: the HTTP kernel with the guards of the higher units.
     app = await createApp({ config, csrf: iam.csrf, guards: guards(iam) });
 
-    // AP-15 `/readyz`: database reachable on both pools. (confirm: "migrations at the expected
-    // version" needs the expected version from AP-03, which has no runtime interface yet)
+    // AP-15 `/readyz`: the primary reachable through the app pool; the read path (the replica in
+    // profile L, OQ-92) is reported beside it and never makes the process unready. (confirm: "migrations
+    // at the expected version" needs the expected version from AP-03, which has no runtime interface yet)
     const checks: ReadinessCheck[] = [
-      { name: "database", check: () => db.withReadonly(async (trx) => void (await sql`select 1`.execute(trx))) },
-      { name: "database_app", check: () => db.withTransaction({ kind: "system" }, async (trx) => void (await sql`select 1`.execute(trx))) },
+      { name: "database", check: () => db.withTransaction({ kind: "system" }, async (trx) => void (await sql`select 1`.execute(trx))) },
+      { name: "database_readonly", required: false, check: () => db.withReadonly(async (trx) => void (await sql`select 1`.execute(trx))) },
     ];
     mountHealth(app.server, checks);
 

@@ -92,13 +92,15 @@ describe("the feed locks of several users (OQ-87)", () => {
     const repository = createEngagementRepository(db);
     const writer = (order: string[]) =>
       repository.run(null, async (tx) => {
+        const trx = tx.db;
+        if (trx === null) throw new Error("the PostgreSQL repository runs in a transaction");
         // A deadlock would be found after deadlock_timeout; a lock wait past this fails the test too.
-        await sql`set local lock_timeout = '10s'`.execute(tx.db);
+        await sql`set local lock_timeout = '10s'`.execute(trx);
         await tx.lockUserFeeds(order);
         for (const userId of order) {
           await tx.appendUserEvent(userId, "notification.deleted", { id: `${order.join(">")}:${userId}` });
           // Both transactions are in flight while the other's events are written.
-          await sql`select pg_sleep(0.3)`.execute(tx.db);
+          await sql`select pg_sleep(0.3)`.execute(trx);
         }
       });
     await expect(Promise.all([writer([a, b]), writer([b, a])])).resolves.toBeDefined();

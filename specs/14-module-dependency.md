@@ -216,7 +216,7 @@ TAR-01 to TAR-03 share `tariff/card-lifecycle` (module-internal, not a unit): th
 | WEB-04 | `schema-form` | One form renderer driven by the class capability | CC-05, CC-06 | P2 |
 | WEB-05 | `quoting` | Card types `book`, `client`, `vehicle`, `quote`, `comparison` and the calculator view | WEB-01 to WEB-04, CC-10, CC-12 | P2 |
 | WEB-06 | `auth-ui` | Sign-in, magic-link landing, invite, security page, step-up modal | WEB-01, WEB-02 | P3 |
-| WEB-07 | `desk` | Partner workspace: `desk`, `statement`, `policy-ref` | WEB-01, WEB-02, WEB-04 | P5 |
+| WEB-07 | `desk` | Partner workspace: `desk`, `statement`, `policy-ref` (built: `statement` in `types/statement`; `desk` and `policy-ref` are the WEB-08 types, OQ-84) | WEB-01, WEB-02, WEB-04 | P5 |
 | WEB-08 | `board` | Operations and finance workspace: `board`, `partner-ref`, `payout-batch`, `import-job` and their consoles | WEB-01, WEB-02, WEB-06 | P5–P6 |
 | WEB-09 | `tariff-board` | `tariff-root`, `rate-card`, `guideline`, `insurer-override`: import, validate, diff, publish | WEB-01, WEB-02, WEB-06 | P2 |
 | WEB-10 | `admin` | Full views of an `admin` card on the operations board (visible to the roles allowed): users and roles, auth policies, settings, insurers, audit log, reports | WEB-01, WEB-02, WEB-06 | P3–P6 |

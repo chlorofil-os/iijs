@@ -70,6 +70,36 @@ describe("the placement table", () => {
   });
 });
 
+describe("the partner desk (WEB-07)", () => {
+  it("mirrors the web desk: tools, statements and pinned policies, notes and links", () => {
+    expect(CARD_PLACEMENT["desk"]?.accepts).toEqual(["policy-list", "renewal-list", "commission", "overview", "statement", "policy-ref", "note", "link", "trash"]);
+    expect(CARD_PLACEMENT["statement"]).toEqual({ accepts: false, allowedParents: ["desk"] });
+    expect(CARD_PLACEMENT["policy-ref"]?.allowedParents).toContain("desk");
+  });
+
+  it("places a statement on the desk only, and a policy pinned to it; a statement holds nothing", async () => {
+    const { create, move } = await setup();
+    const desk = cardId();
+    expect((await create("desk", "root", desk)).status).toBe(201);
+    const statement = cardId();
+    expect((await create("statement", desk, statement)).status).toBe(201);
+    expect((await create("policy-ref", desk)).status).toBe(201);
+    expect(expectProblem(await create("statement"), 409, "urn:chlorofil:problem:type-not-accepted")["detail"]).toBe("book does not accept statement");
+    expectProblem(await create("note", statement), 409, "urn:chlorofil:problem:type-not-accepted");
+
+    // A policy opened from the desk's policy list is pinned by moving it to the desk; a statement cannot leave the desk.
+    const list = cardId();
+    await create("policy-list", desk, list);
+    const policy = cardId();
+    await create("policy-ref", list, policy);
+    expect((await move(policy, desk)).status).toBe(200);
+    expectProblem(await move(statement, list), 409, "urn:chlorofil:problem:type-not-accepted");
+    const board = cardId();
+    await create("board", "root", board);
+    expectProblem(await move(statement, board), 409, "urn:chlorofil:problem:type-not-accepted");
+  });
+});
+
 describe("createCard", () => {
   it("creates the cards the web client places: a client with a vehicle and its quote, built-ins under the book", async () => {
     const { create } = await setup();

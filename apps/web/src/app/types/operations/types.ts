@@ -2,7 +2,7 @@
 import { type CardTypeDef, isPlainObject, LINK_TYPE, TRASH_TYPE } from "@chlorofil-os/core";
 import { NOTE_TYPE } from "@chlorofil-os/react";
 import { type StringKey, t, tf } from "../../strings";
-import { BOARD_TOOLS, BOARD_TYPE, DESK_TOOLS, DESK_TYPE, emptyRecord, isRecordData, type RecordData, type RecordType, refreshRecord, summarizeRecord, type ToolType } from "./data";
+import { BOARD_TOOLS, BOARD_TYPE, DESK_RECORDS, DESK_TOOLS, DESK_TYPE, emptyRecord, isRecordData, type RecordData, type RecordType, refreshRecord, summarizeRecord, type ToolType } from "./data";
 
 const thumbnail = () => import("../../views/operations/Thumbnail");
 type Empty = Readonly<Record<string, unknown>>;
@@ -33,7 +33,7 @@ function record(type: RecordType, icon: string, parents: readonly string[], full
 }
 
 export const operationTypes = (): readonly CardTypeDef<never>[] => [
-  container(BOARD_TYPE, "briefcase", Object.keys(BOARD_TOOLS)), container(DESK_TYPE, "handshake", DESK_TOOLS),
+  container(BOARD_TYPE, "briefcase", Object.keys(BOARD_TOOLS)), container(DESK_TYPE, "handshake", [...DESK_TOOLS, ...DESK_RECORDS]),
   tool("overview", "layout-dashboard", [], () => import("../../views/operations/cards").then((m) => m.overview)),
   tool("quote-list", "file-text", ["quote-ref"], () => import("../../views/operations/cards").then((m) => m.quotes)),
   tool("partner-list", "users", ["partner-ref"], () => import("../../views/operations/cards").then((m) => m.partners)),
@@ -43,7 +43,7 @@ export const operationTypes = (): readonly CardTypeDef<never>[] => [
   tool("payout-list", "wallet", ["payout-batch"], () => import("../../views/operations/cards").then((m) => m.payouts)),
   tool("modules", "toggle-right", [], () => import("../../views/operations/cards").then((m) => m.modules)),
   record("partner-ref", "user", ["partner-list"], () => import("../../views/operations/cards").then((m) => m.partner)),
-  record("policy-ref", "shield-check", ["policy-list", "quote-ref", "book", "renewal-ref"], () => import("../../views/operations/cards").then((m) => m.policy)),
+  record("policy-ref", "shield-check", ["policy-list", "quote-ref", "book", "renewal-ref", DESK_TYPE], () => import("../../views/operations/cards").then((m) => m.policy)),
   record("payout-batch", "banknote", ["payout-list"], () => import("../../views/operations/cards").then((m) => m.payout)),
   record("quote-ref", "file-text", ["quote-list"], () => import("../../views/operations/cards").then((m) => m.quote), ["policy-ref"]),
   record("renewal-ref", "calendar-clock", ["renewal-list"], () => import("../../views/operations/cards").then((m) => m.renewal), ["quote", "policy-ref"]),

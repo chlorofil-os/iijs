@@ -79,6 +79,7 @@ Open:
 - [ ] ClamAV is the scanner (`CLAMD_ADDRESS`, doc 20 §4); confirm the product.
 - [ ] POL-04 (reading policies with AI) waits for a way to read and mask a PDF on the server (a dependency to approve) and for an approved provider (OQ-47). WS-06 (the assistant turn endpoint) is built behind the AI flag, off by default, and tested against a stub provider; it waits for an approved provider to switch on and test live (OQ-85). WEB-12 (the assistant card) waits for both.
 - [ ] With a tax adviser: whether a payout that is sent again may stand on a new tax invoice, as it does now.
+- [x] WEB-07: the partner desk holds a Statement card (the period, the totals read last on its tile, the statement with its PDF, XLSX and CSV downloads and the commission entries behind it) and the policies a partner pins to it; the server's placement table allows both on the desk only (OQ-84).
 - [x] A partner statement as XLSX, CSV and PDF; the PDF, up to 2 000 entries, is printed by the worker for the request and not kept: a file no request took is deleted a minute after the request stopped waiting (OQ-76).
 - [x] No bank file: payouts move no money. The payment is made in another system and finance records its reference (COM-05).
 - [x] A renewal reminder whose day passed without a worker goes out on one of the next three days, once (OQ-78).

@@ -16,6 +16,7 @@ import { canCalculate, registerQuotingTypes, setQuoteAccess } from "./types/quot
 import { ACCOUNT_TYPE, registerAccountType } from "./types/account";
 import { registerAdminTypes } from "./types/admin";
 import { operationCards, registerOperationTypes } from "./types/operations";
+import { registerStatementType } from "./types/statement";
 import { registerTariffBoardTypes, TARIFF_ROOT_TYPE } from "./types/tariff-board";
 
 /** The blocking screen of a start that failed: the only thing on the page, with nothing mounted. */
@@ -88,6 +89,7 @@ async function start(el: HTMLElement): Promise<void> {
     registerTariffBoardTypes();
     registerAdminTypes();
     registerOperationTypes();
+    registerStatementType();
     registerAccountType();
     addSignOutEntries();
     // WEB-12: the assistant held to its scope and tool allow-list; it reaches the registry once booted.

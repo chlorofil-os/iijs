@@ -458,6 +458,8 @@ function stepUp(action: string): Promise<boolean>;   // resolves after /auth/ste
 
 ## WEB-07 `desk` — partner workspace
 
+**As built (2026-12-25).** `types/statement` holds the `statement` card (data, summarize, actions, view); `desk` and `policy-ref` are the WEB-08 types of `types/operations`, so a policy card holds `RecordData` (id and a short summary), not `PolicyRefData`. The desk accepts `statement` and `policy-ref` besides its tools; a partner's desk is made with one statement card; a policy is pinned by moving its card from the Policies list to the desk. The statement view reuses the operations `StatementSection` and commission `Ledger` (`views/operations/index.ts`) and stores what it read through `refresh`. The server's placement table lists the same (OQ-84).
+
 **HLD:**
 
 - **Purpose:** the partner's portal as a workspace: statements and pinned policies.

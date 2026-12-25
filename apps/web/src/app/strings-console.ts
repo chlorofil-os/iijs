@@ -371,6 +371,10 @@ export const CONSOLE_STRINGS = {
   "statement.pdf": "Download PDF",
   "statement.xlsx": "Download XLSX",
   "statement.csv": "Download CSV",
+  "card.statement": "Statement",
+  "statement.thisFy": "This financial year",
+  "statement.notRead": "open it to read the totals",
+  "statement.notAvailable": "This statement is not available to you.",
 
   "imports.open": "Import a file",
   "imports.title": "Import policies",

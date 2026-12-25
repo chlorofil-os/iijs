@@ -63,3 +63,5 @@ export const BOARD_TOOLS: Readonly<Record<string, readonly string[]>> = {
   "policy-list": ["operations", "finance", "super_admin"], "renewal-list": ["operations", "finance", "super_admin"], commission: ["operations", "finance", "super_admin"], "payout-list": ["operations", "finance", "super_admin"], modules: ["super_admin"], admin: ["super_admin"],
 };
 export const DESK_TOOLS: readonly ToolType[] = ["policy-list", "renewal-list", "commission", "overview"];
+/** WEB-07: the desk also holds the partner's statements (`statement`, its own unit) and the policies pinned to it (OQ-84). */
+export const DESK_RECORDS = ["statement", POLICY_TYPE] as const;

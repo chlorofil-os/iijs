@@ -21,7 +21,8 @@ function gstOf(row: EntryRow): string {
   return `${total < 0n ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }
 
-function Ledger({ isFinance }: { isFinance: boolean }) {
+/** The commission entries, a page at a time; a partner sees its own (WEB-07 statement card). */
+export function Ledger({ isFinance }: { isFinance: boolean }) {
   const [partner, setPartner] = useState<string | undefined>();
   const [kind, setKind] = useState<(typeof KINDS)[number] | "">("");
   const [state, setState] = useState<(typeof STATES)[number] | "">("");

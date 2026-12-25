@@ -17,5 +17,5 @@ export function registerOperationTypes(): void {
 /** The cards that hold a person's tools; an agent has none. */
 export function operationCards(roles: readonly string[]): readonly WantedCard[] {
   const tools = Object.entries(BOARD_TOOLS).filter(([, allowed]) => allowed.some((role) => roles.includes(role))).map(([type]) => ({ type }));
-  return [...(tools.length === 0 ? [] : [{ type: BOARD_TYPE, children: tools }]), ...(roles.includes("partner") ? [{ type: DESK_TYPE, children: DESK_TOOLS.map((type) => ({ type })) }] : [])];
+  return [...(tools.length === 0 ? [] : [{ type: BOARD_TYPE, children: tools }]), ...(roles.includes("partner") ? [{ type: DESK_TYPE, children: [...DESK_TOOLS.map((type) => ({ type })), { type: "statement" }] }] : [])];
 }

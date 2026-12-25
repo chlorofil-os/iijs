@@ -9,6 +9,7 @@
 //   apps/web/src/app/types/tariff-board/types.ts, ref.ts      (tariff-root, rate-card, guideline, insurer-override)
 //   apps/web/src/app/types/admin/types.ts                      (admin)
 //   apps/web/src/app/types/{operations,account}/
+//   apps/web/src/app/types/statement/index.ts                 (statement, on the partner's desk)
 //   apps/web/src/app/host/register.ts                          (the built-ins the app keeps)
 //   @chlorofil-os/core 0.4.1 built-ins: note, link, assistant (no children), trash, templates and
 //   container (any child)
@@ -44,7 +45,9 @@ export const CARD_PLACEMENT: Readonly<Record<string, TypePlacement>> = {
   admin: { accepts: false },
   // WEB-08 operations (apps/web/src/app/types/operations/types.ts) and WEB-06 account.
   board: { accepts: ["overview", "quote-list", "partner-list", "policy-list", "renewal-list", "commission", "payout-list", "modules", "admin", "note", "link", "trash"] },
-  desk: { accepts: ["policy-list", "renewal-list", "commission", "overview", "note", "link", "trash"] },
+  // WEB-07: the partner's desk also holds its statements and the policies pinned to it (OQ-84).
+  desk: { accepts: ["policy-list", "renewal-list", "commission", "overview", "statement", "policy-ref", "note", "link", "trash"] },
+  statement: { accepts: false, allowedParents: ["desk"] },
   overview: { accepts: false, allowedParents: ["board", "desk"] },
   "quote-list": { accepts: ["quote-ref"], allowedParents: ["board", "desk"] },
   "partner-list": { accepts: ["partner-ref"], allowedParents: ["board", "desk"] },
@@ -55,7 +58,7 @@ export const CARD_PLACEMENT: Readonly<Record<string, TypePlacement>> = {
   "renewal-list": { accepts: ["renewal-ref"], allowedParents: ["board", "desk"] },
   "renewal-ref": { accepts: ["quote", "policy-ref"], allowedParents: ["renewal-list"] },
   "partner-ref": { accepts: false, allowedParents: ["partner-list"] },
-  "policy-ref": { accepts: false, allowedParents: ["policy-list", "quote-ref", "book", "renewal-ref"] },
+  "policy-ref": { accepts: false, allowedParents: ["policy-list", "quote-ref", "book", "renewal-ref", "desk"] },
   "payout-batch": { accepts: false, allowedParents: ["payout-list"] },
   "quote-ref": { accepts: ["policy-ref"], allowedParents: ["quote-list"] },
   "import-job": { accepts: false, allowedParents: ["policy-list"] },

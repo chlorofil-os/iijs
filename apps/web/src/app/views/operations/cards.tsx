@@ -135,6 +135,7 @@ export const policy = fromReact(({ ctx }: Rec) => (
 ));
 export const renewal = fromReact(({ ctx }: Rec) => (
   <With module="renewals">{(session) => {
+    if (ctx.data.id === "") return <Notice>{t("record.renewalBlank")}</Notice>;
     const saved = ctx.children.map((child) => child.summary.facts?.["quoteId"]).filter((id): id is string => typeof id === "string").at(-1);
     return (
       <>
@@ -154,7 +155,7 @@ export const payout = fromReact(({ ctx }: Rec) => (
   <With module="payouts">{(session) => ctx.data.id === "" ? <NewPayout onDone={(made) => keep(ctx, payoutData(made))} /> : <PayoutPage payoutId={ctx.data.id} userId={session.me.user_id} isFinance={financeOf(session)} onRead={(row) => keep(ctx, payoutData(row))} />}</With>
 ));
 export const quote = fromReact(({ ctx }: Rec) => (
-  <With module="quotations">{({ canConvert }) => <><QuotePage quoteId={ctx.data.id} canBook={canConvert} onBook={() => start(ctx as FullContext, POLICY_TYPE, { from: ctx.data.id })} /><Opened ctx={ctx as FullContext} /></>}</With>
+  <With module="quotations">{({ canConvert }) => ctx.data.id === "" ? <Notice>{t("record.quoteBlank")}</Notice> : <><QuotePage quoteId={ctx.data.id} canBook={canConvert} onBook={() => start(ctx as FullContext, POLICY_TYPE, { from: ctx.data.id })} /><Opened ctx={ctx as FullContext} /></>}</With>
 ));
 export const importJob = fromReact(({ ctx }: Rec) => (
   <With module="policies">{() => <ImportPolicies importId={ctx.data.id} onRead={(id, name, result) => keep(ctx, { id, name, text: tf(result.dry_run ? "imports.checked" : "imports.done", { ok: result.booked_count, total: result.total_count, present: result.already_present_count, bad: result.failed_count }), status: result.dry_run ? "checked" : "done" })} />}</With>

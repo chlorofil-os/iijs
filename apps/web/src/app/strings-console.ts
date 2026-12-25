@@ -172,6 +172,8 @@ export const CONSOLE_STRINGS = {
   "card.account.text": "Sign-in methods, sessions and signing out.",
   "record.new": "Not saved yet. Open it to fill it in.",
   "record.newTitle": "New {what}",
+  "record.quoteBlank": "This card holds no quote. A saved quote opens from the Quotes list; a new quote is made with New quote on My book. You can delete this card.",
+  "record.renewalBlank": "This card holds no renewal. A renewal opens from the Renewals list. You can delete this card.",
   "record.notSaved": "New",
   "record.open": "Open",
   "record.opened": "Opened from this list",

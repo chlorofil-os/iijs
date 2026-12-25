@@ -187,14 +187,16 @@ export function SchemaForm({ schema, lists, value, onChange, errors, submitted, 
     }
     switch (field.type) {
       case "enum":
+        // A row of three buttons takes the whole width on a wide screen, so a long label stays on one line.
         items.push(
-          <EnumInput
-            key={path}
-            {...common}
-            field={field}
-            required={isRequired(field, value)}
-            onChange={(next) => change(field.field, next)}
-          />,
+          <div key={path} className={field.options?.length === 3 ? "2xl:col-span-2" : undefined}>
+            <EnumInput
+              {...common}
+              field={field}
+              required={isRequired(field, value)}
+              onChange={(next) => change(field.field, next)}
+            />
+          </div>,
         );
         break;
       case "boolean":

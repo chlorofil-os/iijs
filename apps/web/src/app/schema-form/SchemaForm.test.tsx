@@ -175,3 +175,23 @@ describe("SchemaForm: changes go through resetDependents (behaviour 3)", () => {
     expect(next?.inputs).toEqual({});
   });
 });
+
+describe("SchemaForm: number display and age wording", () => {
+  it("shows an amount grouped out of focus and as typed in focus", () => {
+    const el = render({ cls: "private-car", value: answered("private-car", COMPREHENSIVE_CHAIN["private-car"]) });
+    const idv = el.querySelector<HTMLInputElement>('input[id$="-inputs-insured_value"]');
+    expect(idv?.value).toBe("5,50,000");
+    act(() => idv?.focus());
+    expect(idv?.value).toBe("550000");
+    act(() => idv?.blur());
+    expect(idv?.value).toBe("5,50,000");
+  });
+
+  it("says 1 year, not 1 years", () => {
+    const el = render({ cls: "private-car", value: answered("private-car", COMPREHENSIVE_CHAIN["private-car"]) });
+    const age = el.querySelector<HTMLSelectElement>('select[id$="-inputs-vehicle_age"]');
+    const label = (code: string) => [...(age?.options ?? [])].find((option) => option.value === code)?.textContent;
+    expect(label("1")).toBe("1 year");
+    expect(label("2")).toBe("2 years");
+  });
+});

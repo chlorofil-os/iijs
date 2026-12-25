@@ -94,6 +94,16 @@ function formatDecimal(value: string, scale: number, options: Intl.NumberFormatO
     .join("");
 }
 
+/**
+ * A plain decimal string with digit grouping and the fraction digits it has: `"500000"` gives `5,00,000` and `"1234.5"`
+ * gives `1,234.5` in `en-IN`. Anything else (a half-typed `"5."`) comes back as given.
+ */
+export function formatGrouped(value: string): string {
+  const match = DECIMAL.exec(value);
+  if (match === null) return value;
+  return formatDecimal(value, (match[3] ?? "").length, {});
+}
+
 /** A `*_amount` (decimal string, 2 fraction digits) as rupees: `"123456.5"` gives `₹1,23,456.50` in `en-IN`. */
 export function formatAmount(amount: string): string {
   return formatDecimal(amount, 2, { style: "currency", currency: "INR" });

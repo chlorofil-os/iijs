@@ -238,6 +238,24 @@ describe("problem shape and status for each class of error", () => {
     expectProblem(await call({ method: "GET", url: "/api/v1/nothing-here" }), 404, "not_found");
   });
 
+  it("405 method_not_allowed with Allow for a method a known path does not have (OQ-89)", async () => {
+    const put = await app.server.inject({ method: "PUT", url: "/api/v1/things", headers: { host: HOST } });
+    expectProblem(put, 405, "method_not_allowed");
+    expect(put.headers["allow"]).toBe("GET, HEAD, POST");
+    // A path with a parameter, and a method the guards never see: no session is needed to learn it.
+    const get = await call({ method: "GET", url: "/api/v1/things/b7c1" });
+    expectProblem(get, 405, "method_not_allowed");
+    expect(get.headers["allow"]).toBe("DELETE");
+    const patch = await app.server.inject({ method: "PATCH", url: "/api/v1/catalog", headers: { host: HOST } });
+    expect(patch.headers["allow"]).toBe("GET, HEAD");
+    expectNoInternals(patch);
+  });
+
+  it("404, not 405, for a path no route has, also one segment deeper than a known one", async () => {
+    expectProblem(await call({ method: "GET", url: "/api/v1/things/b7c1/more" }), 404, "not_found");
+    expect((await call({ method: "GET", url: "/api/v1/nothing-here" })).headers["allow"]).toBeUndefined();
+  });
+
   it("404 not_found problem for a Host that is not the public origin (TEN-01)", async () => {
     const response = await call({ method: "GET", url: "/api/v1/catalog", headers: { host: "other.example.test" } });
     const body = expectProblem(response, 404, "not_found");

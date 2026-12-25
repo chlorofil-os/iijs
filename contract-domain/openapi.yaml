@@ -30,6 +30,8 @@ info:
     - JSON, UTF-8. Dates are `YYYY-MM-DD`; timestamps are UTC with `Z`; ids are UUIDs.
     - Errors are `application/problem+json` (RFC 9457) with the extension members `code`,
       `errors` and `request_id`. A failure never answers `200`.
+    - A method a path does not list answers `405` (`code` `method_not_allowed`) with an `Allow`
+      header naming the methods the path has; a path the API does not have answers `404`.
     - Money is a string with 2 decimal places (`"8634.95"`), percentages a string with 3
       (`"1.260"`); never a JSON number. The currency is INR.
     - Lists use cursor pagination: `page[size]`, `page[after]` → `{ data, meta: { next, total? } }`;
@@ -3398,8 +3400,8 @@ components:
     cookieSession:
       type: apiKey
       in: cookie
-      # (confirm) doc 06 §1 says an httpOnly `__Host-` session cookie but does not name it.
-      name: __Host-session
+      # The name IAM-04 sets (apps/api/src/iam/sessions/cookies.ts); doc 06 §1 says only `__Host-`.
+      name: __Host-calc_session
       description: |
         Session cookie of the PWA, shared with the ChloroFilOS contract. Unsafe methods (POST,
         PUT, PATCH, DELETE) must also carry the CSRF token in the `X-XSRF-TOKEN` header.
@@ -3408,7 +3410,8 @@ components:
       scheme: bearer
       description: |
         Access token of a non-browser client (15 minutes, refreshed through `/auth/refresh`).
-        Bearer requests carry no CSRF header.
+        Bearer requests carry no CSRF header. A request with a bearer token is authenticated by
+        the token alone: a session cookie sent beside it is not read (IAM-04, OQ-89).
 
   parameters:
     TariffDocId:

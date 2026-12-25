@@ -11,12 +11,15 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { enumOf, idempotentQuoteSave, requestExampleOf, rolesOf, runScenarios, unsupportedCombinations,
-  unsupportedRequests } from "./scenarios.mjs";
+import { enumOf, idempotentQuoteSave, refusedCredentials, requestExampleOf, rolesOf, runScenarios, sessionOperations,
+  unsupportedCombinations, unsupportedRequests } from "./scenarios.mjs";
 
 const contract = JSON.parse(readFileSync(new URL("dist/openapi.json", import.meta.url), "utf8"));
 const WORKSPACE = "5c0ffee0-0000-4000-8000-000000c0a000";
 const CARD = "7c0e2d0b-1f5e-4a8e-b0c7-2f1d9e6a4b33";
+
+/** `/api/v1` paths of the operations the credential scenario probes. */
+const SESSION_PATHS = new Set(sessionOperations(contract).map((path) => `/api/v1${path}`));
 
 /** A capability per class for the stub: one class without own damage, one without zone C. */
 function capabilityOf(slug) {
@@ -41,6 +44,14 @@ async function stub(breaks = []) {
     const body = raw === "" ? undefined : JSON.parse(raw);
     const send = (status, value, type = "application/json") => reply.writeHead(status, { "content-type": type }).end(JSON.stringify(value));
     const path = new URL(request.url ?? "/", "http://stub").pathname;
+    if (request.method === "GET" && SESSION_PATHS.has(path)) {
+      const authorization = request.headers.authorization;
+      const cookie = request.headers.cookie;
+      if (authorization === "Bearer t") return cookie !== undefined && breaks.includes("cookie-beside-token") ? send(401, { status: 401 }) : send(200, {});
+      if (authorization !== undefined && breaks.includes("made-up-token")) return send(200, {});
+      if (cookie !== undefined && breaks.includes("made-up-cookie")) return send(200, {});
+      return send(401, { status: 401 });
+    }
     const schema = /^\/api\/v1\/vehicle-classes\/([^/]+)\/schema$/.exec(path);
     if (request.method === "GET" && schema) return send(200, { capability: capabilityOf(schema[1]), fields: [] });
     const refusal = () => {
@@ -117,4 +128,23 @@ test("every role that may save a quote runs both scenarios", async () => {
     assert.ok(failures.some((failure) => /Idempotency-Key/.test(failure)), role);
     assert.ok(failures.some((failure) => /unsupported_combination/.test(failure)), role);
   }
+});
+
+test("the credential scenario probes GET operations that need a session", () => {
+  const paths = sessionOperations(contract);
+  assert.ok(paths.length > 0);
+  for (const path of paths) {
+    assert.ok(!path.includes("{"), path);
+    assert.notDeepEqual(contract.paths[path].get.security, [], path);
+  }
+});
+
+test("a server that refuses made-up credentials and reads only the token of a bearer request passes", async () => {
+  assert.deepEqual(await withStub([], refusedCredentials), []);
+});
+
+test("a server that accepts a made-up token, a made-up cookie, or refuses a token beside a cookie fails", async () => {
+  assert.ok((await withStub(["made-up-token"], refusedCredentials)).some((failure) => /made-up bearer token answered 200/.test(failure)));
+  assert.ok((await withStub(["made-up-cookie"], refusedCredentials)).some((failure) => /made-up session cookie answered 200/.test(failure)));
+  assert.ok((await withStub(["cookie-beside-token"], refusedCredentials)).some((failure) => /the token alone authenticates/.test(failure)));
 });

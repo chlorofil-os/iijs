@@ -201,6 +201,23 @@ function sendProblem(request: FastifyRequest, reply: FastifyReply, error: unknow
   void reply.code(failure.status).header("content-type", PROBLEM_CONTENT_TYPE).send(JSON.stringify(toProblem(failure, request.id)));
 }
 
+/** The regular expression of a route path: a `:param` segment matches any one segment. */
+function pathPattern(path: string): RegExp {
+  const escaped = path.split("/").map((segment) => (segment.startsWith(":") ? "[^/]+" : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  return new RegExp(`^${escaped.join("/")}$`);
+}
+
+/**
+ * The methods the registered routes answer on `pathname`, in a fixed order; HEAD with GET, as
+ * Fastify answers it for every GET route. Empty when no route has the path.
+ */
+function allowedMethodsOf(routes: readonly { method: Method; path: string }[], pathname: string): string[] {
+  const methods = new Set<string>();
+  for (const item of routes) if (pathPattern(item.path).test(pathname)) methods.add(item.method);
+  if (methods.has("GET")) methods.add("HEAD");
+  return ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].filter((method) => methods.has(method));
+}
+
 /**
  * Builds the app. Asynchronous because the Fastify plugins (OpenAPI, gzip, CORS) must be
  * loaded before the first route is added.
@@ -227,6 +244,14 @@ export async function createApp(options: CreateAppOptions): Promise<App> {
     sendProblem(request, reply, error);
   });
   server.setNotFoundHandler((request, reply) => {
+    // A path a route has, asked with a method none of its routes has: 405 with `Allow`
+    // (RFC 9110 §15.5.6), in the problem style of every other failure. (OQ-89)
+    const allowed = allowedMethodsOf(registered, new URL(request.url, "http://localhost").pathname);
+    if (allowed.length > 0) {
+      void reply.header("allow", allowed.join(", "));
+      sendProblem(request, reply, problem("method_not_allowed"));
+      return;
+    }
     sendProblem(request, reply, problem("not_found"));
   });
 

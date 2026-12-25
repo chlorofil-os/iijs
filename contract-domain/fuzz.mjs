@@ -18,7 +18,7 @@
 //     development sign-in seeded as one test user holding only that role, sign in for a bearer
 //     token, seed the role's workspace, run the scenarios of scenarios.mjs (a repeated
 //     Idempotency-Key saves one quote; each combination a class does not offer answers 422
-//     unsupported_combination), then the domain surface, then the framework surface (a fresh
+//     unsupported_combination; made-up credentials answer 401), then the domain surface, then the framework surface (a fresh
 //     token each), stop the server. A role that x-roles does not list gets the documented 403.
 //  3. Exit 1 when a self-check, a scenario or any run failed. Schemathesis prints each failing
 //     response with the request that reproduces it (Errors: "fails the run with the offending
@@ -344,7 +344,7 @@ async function fuzzRole(role, index, port, bundled, extra) {
     const { workspace, scratch } = workspacesOf(index);
     await seedWorkspace(server.origin, await signIn(server.origin), workspace);
 
-    console.log(`contract:fuzz: ${role}: scenarios (Idempotency-Key repeat, unsupported combinations)`);
+    console.log(`contract:fuzz: ${role}: scenarios (credentials, Idempotency-Key repeat, unsupported combinations)`);
     const failures = await runScenarios({ role, origin: server.origin, token: await signIn(server.origin), contract: bundled,
       workspace, card: SEEDED_CARD });
     for (const failure of failures) console.error(`contract:fuzz: ${role}: ${failure}`);

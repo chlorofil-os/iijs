@@ -54,7 +54,13 @@ negative_data_rejection.expected-statuses = ["400", "401", "403", "404", "413", 
 positive_data_acceptance.enabled = true
 positive_data_acceptance.expected-statuses = ["2xx", "304", "401", "403", "404", "409", "410", "413", "415", "422", "429", "5xx"]
 missing_required_header.enabled = true
-ignored_auth.enabled = true
+# Off (OQ-89): the run sends its bearer token on every request (`headers` above) and the check
+# cannot remove it, so its made-up-cookie probe is the token's request, which IAM-04 accepts (a
+# bearer request is authenticated by the token alone). scenarios.mjs `refusedCredentials` asserts
+# instead that no credential, a made-up token and a made-up cookie each answer 401.
+ignored_auth.enabled = false
+# A method a path does not list answers 405 with `Allow` (AP-05, OQ-89).
+unsupported_method.enabled = true
 
 # The CSRF header belongs to the cookie session; with the bearer token of the run the server does not read it (doc 06
 # §1), so a generated invalid value would be "accepted". It is sent as one fixed value.

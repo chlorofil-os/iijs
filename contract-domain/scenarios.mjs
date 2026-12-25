@@ -21,6 +21,10 @@
 // (confirm: the valid save is the contract's example of `POST /quotes/calculate`; it must be
 // priced by the seeded tariff on the day of the run, and the scenario fails saying so if not.)
 //
+// `refusedCredentials` stands in for Schemathesis' `ignored_auth` (OQ-89): that check cannot remove
+// the bearer header the run sends on every request, so its "invalid credentials" probe (a made-up
+// cookie) still carries the valid token and is answered as the token's request.
+//
 // Each function resolves to a list of failures (strings); an empty list is a pass.
 import { randomUUID } from "node:crypto";
 
@@ -194,9 +198,65 @@ export async function unsupportedCombinations({ origin, token, contract, workspa
   return failures;
 }
 
+/** A token no session has: long enough for the bearer syntax IAM-04 accepts. */
+const MADE_UP_TOKEN = "made-up-token-0000000000000000";
+
+/**
+ * The GET operations without path parameters that need a session (no `security: []`), in path
+ * order, at most `limit`: the targets of the credential scenario.
+ */
+export function sessionOperations(contract, limit = 5) {
+  const found = [];
+  for (const [path, item] of Object.entries(contract.paths ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    const operation = item?.get;
+    if (!isObject(operation) || path.includes("{")) continue;
+    if (Array.isArray(operation.security) && operation.security.length === 0) continue;
+    found.push(path);
+  }
+  return found.slice(0, limit);
+}
+
+/** The session cookie the contract names (`components.securitySchemes.cookieSession`). */
+function cookieNameOf(contract) {
+  const name = contract.components?.securitySchemes?.cookieSession?.name;
+  if (typeof name !== "string") throw new Error("components.securitySchemes.cookieSession has no name");
+  return name;
+}
+
+/**
+ * Replaces Schemathesis' `ignored_auth` (OQ-89), which cannot drop the run's own bearer header:
+ * on each session operation, no credential, a made-up bearer token and a made-up session cookie
+ * alone each answer `401`; the role's real token with a made-up cookie beside it is the token's
+ * request (any answer but `401`), as IAM-04 reads only the token of a bearer request.
+ */
+export async function refusedCredentials({ origin, token, contract }) {
+  const failures = [];
+  const cookie = `${cookieNameOf(contract)}=${MADE_UP_TOKEN}`;
+  const paths = sessionOperations(contract);
+  if (paths.length === 0) return ["the contract has no GET operation that needs a session"];
+  const send = async (path, headers) => {
+    const response = await fetch(`${origin}${DOMAIN_BASE}${path}`, { headers });
+    return { status: response.status, text: await response.text() };
+  };
+  for (const path of paths) {
+    const probes = [
+      ["no credential", {}],
+      ["a made-up bearer token", { authorization: `Bearer ${MADE_UP_TOKEN}` }],
+      ["a made-up session cookie", { cookie }],
+    ];
+    for (const [what, headers] of probes) {
+      const answer = await send(path, headers);
+      if (answer.status !== 401) failures.push(`GET ${path} with ${what} answered ${brief(answer)}, not 401`);
+    }
+    const both = await send(path, { authorization: `Bearer ${token}`, cookie });
+    if (both.status === 401) failures.push(`GET ${path} with the role's token and a made-up cookie answered 401: the token alone authenticates a bearer request`);
+  }
+  return failures;
+}
+
 /** The scenarios a role runs: those of operations `x-roles` lets it call. */
 export async function runScenarios({ role, ...context }) {
-  const failures = [];
+  const failures = [...(await refusedCredentials(context))];
   const roles = rolesOf(context.contract, "quotesCreateQuote");
   if (roles.includes(role)) failures.push(...(await idempotentQuoteSave(context)));
   if (roles.includes(role) && rolesOf(context.contract, "quotesCalculateQuote").includes(role)) {

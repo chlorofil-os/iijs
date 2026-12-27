@@ -10,12 +10,6 @@ export interface RuntimeConfig {
   readonly contractBase: string;
   /** An assistant endpoint other than the contract surface's own. */
   readonly assistant?: { readonly endpoint: string };
-  /**
-   * More than one workspace per user (the framework's `workspaces` mount option). Always true:
-   * calc-v2 saves a quote against the active workspace of the directory, and without one the
-   * contract surface has no workspace to name, so `parseConfig` refuses any other value.
-   */
-  readonly workspaces: true;
 }
 
 /** `config.json` is missing, unreadable or invalid: the app cannot start. */
@@ -43,16 +37,10 @@ export function parseConfig(value: unknown): RuntimeConfig {
   if (!isRecord(value)) throw new ConfigError("config.json: not a JSON object");
   const apiBase = textOf(value, "apiBase", "");
   const contractBase = textOf(value, "contractBase", "");
-  if (value["workspaces"] !== true) {
-    throw new ConfigError(
-      "config.json: workspaces must be true (calc-v2 needs the workspace directory; quotes are saved against the active workspace)",
-    );
-  }
-  const workspaces = true;
   const assistant = value["assistant"];
-  if (assistant === undefined) return { apiBase, contractBase, workspaces };
+  if (assistant === undefined) return { apiBase, contractBase };
   if (!isRecord(assistant)) throw new ConfigError("config.json: assistant must be an object");
-  return { apiBase, contractBase, workspaces, assistant: { endpoint: textOf(assistant, "endpoint", "assistant.") } };
+  return { apiBase, contractBase, assistant: { endpoint: textOf(assistant, "endpoint", "assistant.") } };
 }
 
 let current: RuntimeConfig | undefined;

@@ -9,8 +9,9 @@ import { explicitRounding } from "../access";
 
 /**
  * The id of the workspace the card is in: the one the card URL names.
- * (confirm: the framework gives a card view no workspace id; the card URL `#/w/<ws>/c/<id>` has it
- * with `workspaces` on; the framework does not export its hash parser. The mount always enables workspaces (`host/config.ts`), so the URL has one.)
+ * (confirm: the card URL `#/w/<ws>/c/<id>` always has it, as the framework is always
+ * multi-workspace (decision 250); the framework does not export its hash parser. Since 0.7.0
+ * a view also gets `ctx.workspaceId` (decision 299, doc 13 N10); Get Quotation does not use it.)
  */
 function workspaceId(): string {
   const match = /^#\/w\/([^/]+)/.exec(window.location.hash);

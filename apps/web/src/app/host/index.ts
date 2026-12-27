@@ -15,9 +15,10 @@ export { registerType, ROOT_TYPE } from "./register";
 export { type StringKey, t, tf } from "../strings";
 
 /**
- * The `workspaceId` the framework's types require on the backend and an assistant endpoint. The
- * mount always runs with `workspaces` (config.json must say so), and then the framework takes the
- * active workspace from the contract surface's directory and does not send this id.
+ * The `workspaceId` the framework's types require on the backend and an assistant endpoint. With
+ * a backend the framework is always multi-workspace (decision 250): it takes the active workspace
+ * from the contract surface's directory and does not send this id, which is only its fallback
+ * for a backend whose directory it cannot read.
  * (confirm: an `assistant.endpoint` of its own is not made to follow the active workspace by the
  * framework, only the default endpoint on the backend is; such an endpoint gets this id.)
  */
@@ -38,10 +39,10 @@ export function logShellError(error: unknown, info: ErrorInfo): void {
 }
 
 /**
- * Mounts the shell into `el` with `cfg`: the contract surface as the backend, the app's types
- * with the built-in ones it keeps, no card numbers or ids in the chrome, the domain wording, the
- * seed of a fresh workspace, more than one workspace, and `logShellError` for failures. `cfg`
- * becomes what `getConfig` returns. App card types register before this call.
+ * Mounts the shell into `el` with `cfg`: the contract surface as the backend, whose directory
+ * lists the workspaces, the app's types with the built-in ones it keeps, no card numbers or ids in
+ * the chrome, the domain wording, the seed of a fresh workspace, and `logShellError` for
+ * failures. `cfg` becomes what `getConfig` returns. App card types register before this call.
  * Throws when the shell cannot be mounted (the framework's error); nothing is rendered then.
  *
  * Requests to the contract surface carry the session cookie because the app and both surfaces are
@@ -60,7 +61,6 @@ export function mountApp(el: HTMLElement, cfg: RuntimeConfig, extra: { readonly 
     builtInTypes: false,
     chrome: { numbers: false, cardIds: false },
     strings: shellStrings(),
-    workspaces: cfg.workspaces,
     onError: logShellError,
     // `extra.assistant` wins; with neither it nor config.json's endpoint, the framework asks the
     // contract surface whether it serves the assistant.

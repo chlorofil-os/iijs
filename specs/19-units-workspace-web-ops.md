@@ -262,16 +262,16 @@ function ensureWorkspaces(tx: Tx, userId: string): Promise<void>;   // idempoten
 - **Files:** as above plus `src/app/host/{index.ts,config.ts,register.ts}`.
 
 ```ts
-interface RuntimeConfig { apiBase: string; contractBase: string; assistant?: { endpoint: string }; workspaces: true }  // anything else is a ConfigError: Get Quotation needs the active workspace id
+interface RuntimeConfig { apiBase: string; contractBase: string; assistant?: { endpoint: string } }  // any other member is ignored
 function mountApp(el: HTMLElement, cfg: RuntimeConfig): void;
 ```
 
 - **Behaviour:**
-  1. The framework is consumed as the published npm packages `@chlorofil-os/core` and `@chlorofil-os/react`, pinned at exact version `0.4.0` (owner decision, 2026-12-11; it replaces the checkout and the `@` alias). Imports are by package name; the framework is never patched from this repo.
+  1. The framework is consumed as the published npm packages `@chlorofil-os/core` and `@chlorofil-os/react`, pinned at an exact version, now `0.7.0` (owner decision, 2026-12-11, at `0.4.0`; it replaces the checkout and the `@` alias). Imports are by package name; the framework is never patched from this repo.
   2. No `./demo` stub: the packages do not ship the dev-only demo.
   3. Tailwind: the shell ships no compiled CSS; the host builds it with Tailwind 3 (the package's peer version) as a PostCSS plugin and the preset `@chlorofil-os/react/tailwind-preset` (`presets: [chlorofilPreset]`, `content: [<app files>, ...chlorofilContent]`). React is 18.3, the package's peer version.
   4. CSS: `import "@chlorofil-os/react/theme.css"` for theme tokens, then the app's own entry with the three `@tailwind` directives. TypeScript: the framework's strict flags, `types: ["vite/client"]`.
-  5. `builtInTypes`: keep `note`, `link`, `trash`, `templates`, `assistant`; `chrome: { numbers: false, cardIds: false }`; multi-workspace enabled with the `workspaces` mount option.
+  5. `builtInTypes`: keep `note`, `link`, `trash`, `templates`, `assistant`; `chrome: { numbers: false, cardIds: false }`; no workspace option: the framework is always multi-workspace (decision 250, `0.7.0`) and lists the workspaces of the contract surface's directory.
   6. `strings` holds all domain wording (users never see "card"); locale formatting uses `Intl` with `en-IN`; active locales come from `/app-config`; English ships first.
   7. `config.json` is fetched at start (runtime, not build time) so one image serves every environment.
   8. `BootOptions.seed` (`createSeed({ assistant })`) creates the first workspace content; it creates and docks the assistant card beside the stage only when `config.json` names an `assistant` endpoint.

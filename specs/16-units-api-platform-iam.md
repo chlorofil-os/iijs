@@ -90,6 +90,7 @@ type ActorKind = "staff" | "system" | "partner" | "agent" | "authentication";
 interface Actor { kind: ActorKind; userId?: string; partnerId?: string }
 function withTransaction<T>(actor: Actor, fn: (trx: Db) => Promise<T>): Promise<T>;
 function withReadonly<T>(fn: (db: ReadonlyDb) => Promise<T>): Promise<T>; // calc_readonly pool
+function listen(channel: string, onNotify: () => void): () => void;         // one LISTEN connection per process
 ```
 
 - **Behaviour:**
@@ -99,6 +100,7 @@ function withReadonly<T>(fn: (db: ReadonlyDb) => Promise<T>): Promise<T>; // cal
   4. `pg` returns `numeric` as strings; money and percentages cross this boundary as strings and become `Money`/`Percent` (CC-01) in the caller. No float parsing.
   5. Nested calls reuse the outer transaction (savepoint) and may not change the actor.
   6. `withReadonly` uses the `calc_readonly` role: fixed-predicate policies, no PII columns (used by RPT-01).
+  7. `listen` calls `onNotify` on every NOTIFY of `channel` (TAR-04 behaviour 6). All channels of a process share one dedicated `calc_app` connection, on `DATABASE_LISTEN_URL` when set (the primary directly: PgBouncer in transaction mode does not deliver NOTIFY, doc 20 §4), else `DATABASE_URL`. A broken connection is opened again after a growing delay (1 s to 30 s), and every handler is then called once, since a NOTIFY sent meanwhile is lost.
 - **Errors:** maps unique/FK/exclusion/check violations to typed `DbConstraintError(constraintName)`; callers translate to problem codes.
 - **Tests:** settings do not leak across transactions on one connection; unset settings return no rows; `calc_app` cannot update immutable tables; numeric round-trips as string.
 

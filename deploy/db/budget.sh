@@ -4,7 +4,8 @@
 #   web pool × web processes + worker pool × workers ≤ pooler limit < PostgreSQL max_connections
 # Every process holds DATABASE_POOL_MAX connections as calc_app, as many as calc_readonly, and JOBS_POOL_MAX for
 # pg-boss (as calc_app). With a pooler (profiles M and L) the calc_app connections must fit PGBOUNCER_APP_POOL and the
-# calc_readonly ones PGBOUNCER_READONLY_POOL; both limits and DIRECT_CONNECTIONS (migrator, backups, an operator)
+# calc_readonly ones PGBOUNCER_READONLY_POOL; both limits and DIRECT_CONNECTIONS (migrator, backups, an operator, and
+# the one LISTEN connection of each web and worker process, DATABASE_LISTEN_URL: TAR-04 tariff_change)
 # stay under max_connections, because after a failover in M, or with the read replica down in L, both reach one node.
 # Without a pooler (S) the processes' connections and the direct ones stay under max_connections.
 # Exits 1 and names each broken rule.

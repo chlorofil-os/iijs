@@ -107,6 +107,12 @@ export interface Config {
   http: { host: string; port: number; publicOrigin: string; trustedProxies?: string[]; webRoot?: string };
   placement: { tenantId: string | null; epoch: number; driver: "postgres"; mode: "dedicated" };
   db: { appUrl: string; readonlyUrl: string; poolMax: number };
+  /**
+   * The calc_app connection AP-02 LISTENs on (TAR-04 behaviour 6). Set where DATABASE_URL goes through PgBouncer in
+   * transaction mode (M, L: doc 20 §4), which does not deliver NOTIFY: it then reaches the primary directly, like the
+   * migrator. Unset, AP-02 listens on DATABASE_URL.
+   */
+  dbListen?: { url: Secret };
   crypto: { pepper: Secret; kek: KekConfig; activeKeyVersion: number };
   storage: StorageConfig;
   notify: NotifyConfig;
@@ -178,6 +184,7 @@ export const ENV_KEYS = [
   "TENANT_ID", "PLACEMENT_EPOCH", "DATABASE_DRIVER", "TENANCY_MODE",
   "DATABASE_URL", // the calc_app connection
   "DATABASE_READONLY_URL", // doc 20 §4: the calc_readonly connection (primary or replica)
+  "DATABASE_LISTEN_URL", // optional: the calc_app connection that LISTENs, the primary directly behind PgBouncer; unset, DATABASE_URL
   "DATABASE_POOL_MAX", // (confirm: name) per profile, never a default in code (doc 20 §5)
   "CRYPTO_PEPPER", // (confirm: name)
   "KEY_DRIVER", // doc 20 §4
@@ -447,6 +454,7 @@ export interface ParsedEnv {
   debug?: boolean;
   publicOrigin?: string;
   appUrl?: string;
+  listenUrl?: string;
   /** DEV_SIGN_IN_EMAIL is set (refused in production). */
   devSignIn?: boolean;
   /** Inputs of the driver combination table (OPS-07, drivers.ts). */
@@ -475,6 +483,7 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
   const epoch = read.optional("PLACEMENT_EPOCH", positive, 1);
   const appUrl = read.required("DATABASE_URL", postgresUrl);
   const readonlyUrl = read.required("DATABASE_READONLY_URL", postgresUrl);
+  const listenUrl = read.optional("DATABASE_LISTEN_URL", postgresUrl, undefined);
   const poolMax = read.required("DATABASE_POOL_MAX", positive);
   const pepper = read.required("CRYPTO_PEPPER", text);
   const kek = readKek(read);
@@ -492,7 +501,7 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
   const webPush = readWebPush(env, read);
 
   const parsed: ParsedEnv = {
-    issues, env: nodeEnv, debug, publicOrigin, appUrl, devSignIn: present(env.DEV_SIGN_IN_EMAIL) !== undefined,
+    issues, env: nodeEnv, debug, publicOrigin, appUrl, listenUrl, devSignIn: present(env.DEV_SIGN_IN_EMAIL) !== undefined,
     scanner: present(env.CLAMD_ADDRESS) !== undefined,
     ...(kek === undefined ? {} : { kek }),
   };
@@ -523,6 +532,7 @@ export function parseEnv(env: NodeJS.ProcessEnv): ParsedEnv {
     http: { host, port: httpPort, publicOrigin, ...(trustedProxies === undefined ? {} : { trustedProxies }), ...(webRoot === undefined ? {} : { webRoot }) },
     placement: { tenantId, epoch, driver, mode },
     db: dbConfig(appUrl, readonlyUrl, poolMax),
+    ...(listenUrl === undefined ? {} : { dbListen: { url: new Secret(listenUrl) } }),
     crypto: { pepper: new Secret(pepper), kek, activeKeyVersion },
     storage,
     notify: { otp, email },

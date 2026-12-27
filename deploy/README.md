@@ -135,7 +135,7 @@ PostgreSQL 18 in every profile, in CI and in the images (`deploy/db/Dockerfile`)
 deploy/db/profile-setup.sh /etc/calc-v2 m     # or l
 ```
 
-It adds the database keys of the profile to `stack.env`, `db.env` and the new `pooler.env`, makes the replication password, writes `db-topology.env` (M: `db` primary, `db2` standby), points `DATABASE_URL` and `DATABASE_READONLY_URL` of `app.env` at the pooler (M `pgbouncer:6432`, L `db:6432` and `db:6433`) and checks the connections budget. Fill in the object storage keys it lists (pgBackRest's repository moves to the bucket). The migrator stays on `db:5432`, direct: it takes a session lock, which a transaction pooler cannot hold. An existing primary also needs `deploy/db/replication-role.sh /etc/calc-v2` and a restart; a new cluster makes the role itself. The standby clones the primary at its first start and streams from then on.
+It adds the database keys of the profile to `stack.env`, `db.env` and the new `pooler.env`, makes the replication password, writes `db-topology.env` (M: `db` primary, `db2` standby), points `DATABASE_URL` and `DATABASE_READONLY_URL` of `app.env` at the pooler (M `pgbouncer:6432`, L `db:6432` and `db:6433`) and checks the connections budget. Fill in the object storage keys it lists (pgBackRest's repository moves to the bucket). The migrator stays on `db:5432`, direct: it takes a session lock, which a transaction pooler cannot hold. For the same reason it adds `DATABASE_LISTEN_URL` (`calc_app` on `db:5432`): each web and worker process LISTENs there for tariff changes (TAR-04), and a transaction pooler does not deliver NOTIFY. An existing primary also needs `deploy/db/replication-role.sh /etc/calc-v2` and a restart; a new cluster makes the role itself. The standby clones the primary at its first start and streams from then on.
 
 ### The connections budget
 
@@ -156,7 +156,7 @@ deploy/db/failover.sh /etc/calc-v2 --yes
 
 1. It refuses unless the standby is a running standby, and prints how far behind it is.
 2. It fences the primary: stopped, and marked `FENCED` in its volume so it refuses to start again. Only then does it promote the standby, so two primaries never take writes.
-3. It writes `db-topology.env` (the old standby is the primary, no standby), points `MIGRATE_DATABASE_URL` at it and restarts PgBouncer on it; web and worker reconnect through PgBouncer.
+3. It writes `db-topology.env` (the old standby is the primary, no standby), points `MIGRATE_DATABASE_URL` and `DATABASE_LISTEN_URL` at it and restarts PgBouncer on it; web and worker reconnect through PgBouncer, and are restarted when `DATABASE_LISTEN_URL` moved, since they read it at boot.
 
 Rate-limit counters restart and a Google or Microsoft sign-in in progress is repeated (doc 20 §5). What the old primary wrote after the standby's last replay stays on it; with the primary lost, that is at most the replay lag printed in step 1.
 

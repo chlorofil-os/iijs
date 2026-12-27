@@ -127,6 +127,9 @@ export function tariffBundleOf(resolved: ResolvedBundle, insurerId?: string): Ta
   };
 }
 
+/** The NOTIFY channel of migration 0058: a committed write to the headers the bundle is resolved from. */
+export const TARIFF_CHANGE_CHANNEL = "tariff_change";
+
 /** The three publish events that change what is in force (doc 14 §5). */
 export const PUBLISH_EVENTS = ["RateCardPublished", "GuidelinePublished", "InsurerOverridePublished"] as const satisfies readonly DomainEventName[];
 
@@ -161,8 +164,11 @@ export function createBundleService(deps: BundleDeps): { service: BundleService;
     bundleEtag: async on => (await cache.get(bundleDate(on))).resolved.etag,
     invalidate: () => cache.invalidate(),
   };
-  // Behaviour 6: a job reaches one consumer, so this drops the cache of the process that runs it; every other
-  // process relies on the max-age re-check. (confirm: the LISTEN/NOTIFY fan-out to every process is not built)
+  // Behaviour 6: every process drops its cache on NOTIFY tariff_change, sent at the commit of any write to the
+  // headers the bundle is resolved from (migration 0058), so a change published through one process is in force in
+  // all of them at once. The publish events still drop the cache of the process that runs their job, and the
+  // max-age re-check stays as the backstop when no connection listens.
+  deps.db.listen?.(TARIFF_CHANGE_CHANNEL, () => service.invalidate());
   for (const name of PUBLISH_EVENTS) {
     deps.events?.subscribe(name, "TAR-04.invalidate", async () => service.invalidate());
   }
@@ -175,10 +181,12 @@ const TAG_DATES = 16;
 
 /**
  * A per-process memo of `publishedTag` by date (CAT-01 `PublishedOptions.tagOn`): each date's headers are re-read
- * at most every `maxAgeMs`, and concurrent callers share one read. A failed read is not kept.
+ * at most every `maxAgeMs`, and concurrent callers share one read. A failed read is not kept. NOTIFY tariff_change
+ * empties it (behaviour 6), so a new tag is seen at once.
  */
 export function publishedTags(db: Database, maxAgeMs = TAG_MAX_AGE_MS, now: () => number = Date.now) {
   const entries = new Map<string, { at: number; tag: Promise<string | undefined> }>();
+  db.listen?.(TARIFF_CHANGE_CHANNEL, () => entries.clear());
   return (on: string): Promise<string | undefined> => {
     const at = now();
     const hit = entries.get(on);

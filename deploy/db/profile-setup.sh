@@ -37,6 +37,12 @@ done < "$here/../profiles/$profile.db.env.example"
 sed -i "s/^DB_PROFILE=.*/DB_PROFILE=$profile/" "$dir/stack.env"
 if [[ $profile == m && ! -e $dir/db-topology.env ]]; then printf 'DB_PRIMARY=db\nDB_STANDBY=db2\n' > "$dir/db-topology.env"; fi
 if [[ $profile == m ]]; then app_host=pgbouncer:6432 ro_host=pgbouncer:6432; else app_host=db:6432 ro_host=db:6433; fi
+# The LISTEN connection of each process (TAR-04 tariff_change) bypasses PgBouncer, which does not deliver NOTIFY in
+# transaction mode: M the primary (failover.sh repoints it), L HAProxy to the leader. Written once, from DATABASE_URL.
+if ! grep -q '^DATABASE_LISTEN_URL=' "$dir/app.env"; then
+  listen=$(sed -n -E "s#^DATABASE_URL=(postgresql://[^@]+@)[^/]+/calc\$#DATABASE_LISTEN_URL=\1db:5432/calc#p" "$dir/app.env")
+  [[ -n $listen ]] && printf '%s\n' "$listen" >> "$dir/app.env"
+fi
 sed -i -E "s#^(DATABASE_URL=postgresql://[^@]+@)[^/]+/calc\$#\1$app_host/calc#; s#^(DATABASE_READONLY_URL=postgresql://[^@]+@)[^/]+/calc(_ro)?\$#\1$ro_host/calc_ro#" "$dir/app.env"
 "$here/budget.sh" "$dir/app.env" "$dir/stack.env" "$dir/db.env" "$dir/pooler.env"
 echo "profile $profile: app.env reads $app_host/calc and $ro_host/calc_ro; the migrator stays on db:5432."

@@ -39,7 +39,7 @@ export function buildTariff(platform: PlatformUnits, options: { publicOrigin: st
       return hit.allowed ? undefined : hit.retryAfter;
     },
   });
-  // TAR-04: one bundle cache per process; the publish events drop it.
+  // TAR-04: one bundle cache per process; NOTIFY tariff_change (migration 0058) and the publish events drop it.
   const bundle = createBundle({ db: platform.db, events: platform.events });
   return { platform, quoteDocuments, bundle };
 }

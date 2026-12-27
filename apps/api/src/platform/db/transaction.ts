@@ -73,7 +73,15 @@ export interface Database {
   withTransaction<T>(actor: Actor, fn: (trx: Db) => Promise<T>): Promise<T>;
   /** Runs `fn` in a read-only transaction on the calc_readonly pool (no actor: fixed policies). */
   withReadonly<T>(fn: (db: ReadonlyDb) => Promise<T>): Promise<T>;
-  /** Ends both pools. No call may follow. */
+  /**
+   * Calls `onNotify` for every NOTIFY on `channel` (a lower-case identifier), until the returned function is called.
+   * All channels share one dedicated calc_app connection, opened on the first call. When that connection breaks it
+   * is opened again after a growing delay, and every handler is called once it is back: a NOTIFY sent meanwhile is
+   * lost, so a reconnect counts as a change. Optional, so a test double of this unit need not offer it.
+   * (TAR-04 behaviour 6: the fan-out of a tariff change to every process.)
+   */
+  listen?(channel: string, onNotify: () => void): () => void;
+  /** Ends both pools and the listening connection. No call may follow. */
   close(): Promise<void>;
 }
 
@@ -301,10 +309,117 @@ export function createDb(config: Config): Database {
     });
   }
 
+  // TAR-04 behaviour 6: behind PgBouncer in transaction mode NOTIFY is not delivered, so DATABASE_LISTEN_URL may name
+  // the primary directly; unset, the calc_app URL itself.
+  const listener = createListener(config.dbListen?.url.reveal() ?? config.db.appUrl);
+
   async function close(): Promise<void> {
     // destroy() ends the pool of each instance.
-    await Promise.all([app.destroy(), readonly.destroy()]);
+    await Promise.all([app.destroy(), readonly.destroy(), listener.close()]);
   }
 
-  return { withTransaction, withReadonly, close };
+  return { withTransaction, withReadonly, listen: listener.listen, close };
+}
+
+const CHANNEL = /^[a-z_][a-z0-9_]{0,62}$/;
+const RECONNECT_MS = [1000, 2000, 5000, 10000, 30000];
+
+/** One LISTEN connection for every channel of a process (`Database.listen`). */
+export function createListener(connectionString: string, connect: () => pg.Client = () => new pg.Client({ connectionString })) {
+  const handlers = new Map<string, Set<() => void>>();
+  let client: pg.Client | undefined;
+  let opening: Promise<void> | undefined;
+  let failures = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+
+  function notifyAll(channel?: string): void {
+    for (const [name, set] of handlers) {
+      if (channel !== undefined && name !== channel) continue;
+      for (const handler of set) {
+        try { handler(); } catch { /* a handler's error is its own; the others still run */ }
+      }
+    }
+  }
+
+  function retry(): void {
+    if (closed || timer !== undefined || handlers.size === 0) return;
+    const delay = RECONNECT_MS[Math.min(failures, RECONNECT_MS.length - 1)];
+    failures += 1;
+    timer = setTimeout(() => { timer = undefined; void open(true); }, delay);
+    timer.unref?.();
+  }
+
+  function open(reconnect: boolean): Promise<void> {
+    if (closed || opening !== undefined) return opening ?? Promise.resolve();
+    const next = connect();
+    let broken = false;
+    const lost = () => {
+      if (broken) return;
+      broken = true;
+      if (client === next) client = undefined;
+      next.removeAllListeners("notification");
+      void next.end().catch(() => {});
+      retry();
+    };
+    next.on("error", lost);
+    next.on("end", lost);
+    next.on("notification", message => notifyAll(message.channel));
+    opening = (async () => {
+      try {
+        await next.connect();
+        for (const name of handlers.keys()) await next.query(`listen ${name}`);
+        if (closed) { await next.end(); return; }
+        client = next;
+        failures = 0;
+        // A NOTIFY sent while no connection listened is lost: tell every handler that something may have changed.
+        if (reconnect) notifyAll();
+      } catch {
+        lost();
+      } finally {
+        opening = undefined;
+      }
+    })();
+    return opening;
+  }
+
+  function listen(channel: string, onNotify: () => void): () => void {
+    if (!CHANNEL.test(channel)) throw new Error(`listen: invalid channel name ${JSON.stringify(channel)}`);
+    if (closed) throw new Error("listen: the database is closed");
+    let set = handlers.get(channel);
+    if (set === undefined) {
+      set = new Set();
+      handlers.set(channel, set);
+      // A connection that is open listens on the new channel now; one being opened reads the map when it is up.
+      // A repeated LISTEN is a no-op, so a channel added while the connection opens is listened on once it is up.
+      if (client !== undefined) client.query(`listen ${channel}`).catch(() => {});
+      else if (opening !== undefined) void opening.then(() => client?.query(`listen ${channel}`).catch(() => {}));
+    }
+    set.add(onNotify);
+    if (client === undefined && opening === undefined && timer === undefined) void open(false);
+    return () => {
+      const current = handlers.get(channel);
+      current?.delete(onNotify);
+      if (current?.size === 0) {
+        handlers.delete(channel);
+        if (client !== undefined) client.query(`unlisten ${channel}`).catch(() => {});
+      }
+    };
+  }
+
+  async function close(): Promise<void> {
+    closed = true;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    await opening;
+    const current = client;
+    client = undefined;
+    if (current !== undefined) {
+      current.removeAllListeners();
+      current.on("error", () => {});
+      await current.end().catch(() => {});
+    }
+  }
+
+  return { listen, close };
 }

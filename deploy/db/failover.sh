@@ -48,9 +48,19 @@ if [[ $dry == yes ]]; then printf '+ write %s/db-topology.env:\n%s\n' "$ENV_DIR"
 else printf '%s\n' "$topology" > "$ENV_DIR/db-topology.env.part" && mv "$ENV_DIR/db-topology.env.part" "$ENV_DIR/db-topology.env"
 fi
 run sed -i "s#@$primary:5432/#@$standby:5432/#" "$ENV_DIR/migrate.env"
+# The LISTEN connection of web and worker (TAR-04 tariff_change) reaches the primary directly; it is read at boot.
+listen_moved=no
+if [[ -f $ENV_DIR/app.env ]] && grep -q "^DATABASE_LISTEN_URL=.*@$primary:5432/" "$ENV_DIR/app.env"; then
+  run sed -i "s#^\(DATABASE_LISTEN_URL=.*\)@$primary:5432/#\1@$standby:5432/#" "$ENV_DIR/app.env"
+  listen_moved=yes
+fi
 export DB_PRIMARY=$standby DB_STANDBY=
 echo "4. PgBouncer on $standby"
 run compose up -d --force-recreate --no-deps pgbouncer
+if [[ $listen_moved == yes ]]; then
+  echo "5. web and worker, to LISTEN on $standby"
+  run compose up -d --force-recreate --no-deps web worker
+fi
 if [[ $dry == no ]]; then
   [[ $(sql "$standby" "select pg_is_in_recovery()") == f ]] || { echo "FAILED: $standby is still in recovery" >&2; exit 1; }
 fi

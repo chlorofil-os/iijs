@@ -46,6 +46,9 @@ function productionIssues(parsed: ParsedEnv): ConfigIssue[] {
   if (parsed.appUrl !== undefined && connectionRole(parsed.appUrl) !== APP_ROLE) {
     issues.push({ key: "DATABASE_URL", reason: `must connect as ${APP_ROLE} in production` });
   }
+  if (parsed.listenUrl !== undefined && connectionRole(parsed.listenUrl) !== APP_ROLE) {
+    issues.push({ key: "DATABASE_LISTEN_URL", reason: `must connect as ${APP_ROLE} in production` });
+  }
   // doc 14 §8: the development sign-in is refused at boot in production.
   if (parsed.devSignIn === true) {
     issues.push({ key: "DEV_SIGN_IN_EMAIL", reason: "must be unset in production" });

@@ -13,8 +13,8 @@
   "dependencies": {
     "@calc-v2/calc-core": "*",
     "@calc-v2/domain-types": "*",
-    "@chlorofil-os/core": "0.7.0",
-    "@chlorofil-os/react": "0.7.0",
+    "@chlorofil-os/core": "0.7.1",
+    "@chlorofil-os/react": "0.7.1",
     "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
